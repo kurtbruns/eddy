@@ -12,15 +12,13 @@ import "./style.css";
  * ------------------------------------------------------------------ */
 
 const POINT_TYPES = ["corner", "g2", "g4"];
-const TYPE_COLOR = {
-  corner: getVar("--corner"),
-  g2: getVar("--g2"),
-  g4: getVar("--g4"),
-};
+// Colour for a knot type, read live from CSS so it tracks the active theme.
+const typeColor = (type) => getVar(`--${type}`) || getVar("--point");
 const HIT_RADIUS = 9; // px, for selecting/dragging a point
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
+const noticeEl = document.getElementById("notice");
 
 const state = {
   points: [],
@@ -29,6 +27,7 @@ const state = {
   showPolygon: true,
   dragging: -1,
   dragMoved: false,
+  notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
 
 /* ------------------------------ Setup ----------------------------- */
@@ -76,17 +75,40 @@ function hitTest(pos) {
   return -1;
 }
 
-// Ask libspiro-js to solve the current path into bezier strands.
-// Returns [] when there is nothing solvable yet (need >= 2 points).
+const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+const strandOk = (s) =>
+  isFinitePt(s.start) && isFinitePt(s.end) && (s.order !== 3 || (isFinitePt(s.c1) && isFinitePt(s.c2)));
+
+// Ask libspiro-js to solve the current path into bezier strands. Also sets
+// state.notice describing why there is nothing to draw, when that's the case.
 function solve() {
-  if (state.points.length < 2) return [];
-  const spiros = state.points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
-  try {
-    return spiroToBezier(spiros, state.closed) || [];
-  } catch (err) {
-    console.warn("spiro solve failed:", err);
+  state.notice = null;
+  const n = state.points.length;
+  if (n === 0) return [];
+  if (n < 2) {
+    state.notice = { text: "Add another point to form a curve.", kind: "hint" };
     return [];
   }
+
+  const spiros = state.points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
+  let strands = [];
+  try {
+    strands = spiroToBezier(spiros, state.closed) || [];
+  } catch (err) {
+    console.warn("spiro solve failed:", err);
+    strands = [];
+  }
+
+  // libspiro can fail to converge (or emit NaN control points) for degenerate
+  // configurations — e.g. coincident points. Treat that as an unsolved curve.
+  if (!strands.length || !strands.every(strandOk)) {
+    state.notice = {
+      text: "Couldn't solve a spline for these points — try moving them apart.",
+      kind: "error",
+    };
+    return [];
+  }
+  return strands;
 }
 
 /* --------------------------- Rendering ---------------------------- */
@@ -102,6 +124,7 @@ function render() {
   drawCurve(strands);
   drawPoints();
   updateStatus();
+  updateNotice();
 }
 
 function drawGrid(w, h) {
@@ -153,10 +176,10 @@ function drawPoints() {
     const selected = i === state.selected;
     ctx.beginPath();
     ctx.arc(p.x, p.y, selected ? 6 : 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = TYPE_COLOR[p.type] || getVar("--point");
+    ctx.fillStyle = typeColor(p.type);
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = selected ? getVar("--point-sel") : "rgba(0,0,0,0.35)";
+    ctx.strokeStyle = selected ? getVar("--point-sel") : getVar("--point-outline");
     ctx.stroke();
   });
 }
@@ -176,6 +199,19 @@ function updateStatus() {
     b.disabled = !sel;
   });
 }
+
+// Show or hide the little message in the corner of the drawing pane.
+function updateNotice() {
+  const n = state.notice;
+  noticeEl.hidden = !n;
+  if (!n) return;
+  noticeEl.textContent = n.text;
+  noticeEl.classList.toggle("error", n.kind === "error");
+}
+
+// Re-render when the OS switches between light and dark so the canvas (which
+// reads its colours from CSS variables) picks up the new theme immediately.
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 
 /* -------------------------- Interaction --------------------------- */
 

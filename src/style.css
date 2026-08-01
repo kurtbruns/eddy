@@ -1,3 +1,5 @@
+/* Dark theme (default). The canvas reads these variables at draw time, so the
+   whole app — including the rendered curve — tracks whichever theme is active. */
 :root {
   --bg: #1e1e24;
   --panel: #26262e;
@@ -11,9 +13,34 @@
   --curve: #f2f2f5;
   --point: #8a8a99;
   --point-sel: #ffd166;
+  --point-outline: rgba(0, 0, 0, 0.35);
   --corner: #ff7b7b;
   --g2: #7bd88f;
   --g4: #6ea8fe;
+  --error: #e5484d;
+}
+
+/* Light theme — adopted automatically when the OS prefers light. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f4f4f7;
+    --panel: #ffffff;
+    --panel-2: #ececf1;
+    --line: #dcdce3;
+    --text: #1b1b21;
+    --muted: #6c6c78;
+    --accent: #3b7bff;
+    --accent-strong: #2f6fed;
+    --grid: #e8e8ee;
+    --curve: #17171c;
+    --point: #9a9aa6;
+    --point-sel: #d99400;
+    --point-outline: rgba(0, 0, 0, 0.22);
+    --corner: #e23b3b;
+    --g2: #1f9d4d;
+    --g4: #2f6fed;
+    --error: #d3373c;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -96,3 +123,26 @@ footer .lic { font-variant: small-caps; }
 /* Canvas */
 #canvas-wrap { flex: 1; position: relative; }
 #canvas { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+/* Corner notice / error message over the drawing pane */
+.notice {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  max-width: 280px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+.notice[hidden] { display: none; }
+.notice.error {
+  color: #fff;
+  background: var(--error);
+  border-color: var(--error);
+}
