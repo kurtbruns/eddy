@@ -14,7 +14,7 @@ or the internal `data-type` values.
    them in the UI now that the buttons have longer, friendlier names.
 
 The `data-type` attribute values (`corner`, `g2`, `g4`) **must stay the same** —
-they are the knot types passed to libspiro-js and are also used to derive CSS
+they are the knot types passed to spiro and are also used to derive CSS
 colour variables (`--corner`, `--g2`, `--g4`) and the `POINT_TYPES` array. This
 change is purely about the *display* text.
 

@@ -36,19 +36,28 @@ Precedence when hit-testing (first match wins):
 ## The core problem: mapping a curve hit to an insertion index
 
 `solve()` returns a flat list of bezier **strands** (`{ order, start, c1, c2, end }`).
-The catch: libspiro **adaptively subdivides** each control-point segment, so one
-segment between control points `i` and `i+1` can produce **several** strands.
-The strand's position in the array therefore does **not** map directly to a
-control-point index. We need to know, for a given strand, which control-point
-segment it came from, so we can compute the insertion index.
+The catch: spiro **adaptively subdivides** each control-point segment
+(`spiroSegToBPath` → `findSubdivision`), so one segment between control points
+`i` and `i+1` can produce **several** strands. The strand's position in the
+array therefore does **not** map directly to a control-point index. We need to
+know, for a given strand, which control-point segment it came from, so we can
+compute the insertion index.
+
+> **Note:** this spec predates the multi-spline refactor. The document is now a
+> list of paths, so read `solve()` / `state.points` below as the per-path
+> `solvePath(path.points, path.closed)` / `path.points`; `state.selected` is now
+> `{ path, i }` and `state.dragging` an object, not an index. The segment-tagging
+> mechanism is unaffected — it operates on a single path's points.
 
 ### Recommended approach — tag strands via the per-knot `af` callback
 
-libspiro exposes a per-knot callback, `af`, that fires each time the output
-passes through a control point (knot). It is **preserved through the solver** —
-`setup_path` copies it (`libspiro.js:206` and `:213`) and `spiro_seg_to_bpath`
-invokes it at each knot (`libspiro.js:597`). We can exploit this to label every
-strand with its source segment.
+spiro exposes a per-knot callback, `af`, that fires each time the output passes
+through a control point (knot). It is **preserved through the solver** —
+`setup_path` copies it onto each internal knot (`spiro/lib/index.js:103` and
+`:110`) and `spiroSegToBPath` invokes it after emitting each segment
+(`spiro/lib/index.js:389`; the first knot fires right after `moveTo`, `:464`).
+We can exploit this to label every strand with its source segment. (Line numbers
+are for spiro 3.0.1's compiled `lib/index.js`.)
 
 Instead of the convenience wrapper `spiroToBezier(points, closed)`, call the
 lower-level `spiroToBezierOnContext(points, closed, ctx)` with a **custom bezier
@@ -56,7 +65,7 @@ context**. Attach an `af` to each input point that bumps a "current segment"
 counter; the context stamps that counter onto every strand it records:
 
 ```js
-import { spiroToBezierOnContext } from "libspiro-js";
+import { spiroToBezierOnContext } from "spiro";
 
 function solveTagged(points, closed) {
   let seg = 0;
@@ -70,11 +79,16 @@ function solveTagged(points, closed) {
   const strands = [];
   let last = null;
   const ctx = {
+    // spiro calls beginShape/endShape if present (guarded, so optional).
+    beginShape() {},
+    endShape() {},
     moveTo(x, y) { last = { x, y }; },
     lineTo(x, y) {
       strands.push({ order: 1, start: last, end: { x, y }, seg });
       last = { x, y };
     },
+    // Through spiroToBezier, spiro only ever emits lineTo / cubicTo — no
+    // quadratic curveTo — so those two are all the context needs here.
     cubicTo(x1, y1, x2, y2, x, y) {
       strands.push({
         order: 3, start: last,
@@ -92,9 +106,10 @@ function solveTagged(points, closed) {
 `strand.seg` is the index of the control point the segment **starts** from, so a
 hit on that strand inserts at **`seg + 1`**.
 
-> Verify the exact `seg` phase against a known case when implementing (e.g. a
-> 3-point open path): confirm whether `af` marks the segment's start or end knot
-> and adjust the `+1` accordingly. The unit test below pins this down.
+> Confirmed against spiro 3.0.1: `af` fires **after** each segment is emitted, so
+> the strands of segment `i → i+1` carry `seg = i` (the segment's **start** knot)
+> — hence insert at `seg + 1`. The unit test below still pins this down as a guard
+> against upstream changes.
 
 ### Fallback approach (no library internals)
 
