@@ -210,7 +210,8 @@ function solvePath(points, closed) {
   return { strands, error: false };
 }
 
-const INSERT_THRESHOLD = 6; // screen px; < HIT_RADIUS so a point still wins near the line
+const INSERT_THRESHOLD = 9; // screen px each side of the line; a point still wins
+// near the line because hitTest is checked before curveHit in the cursor/click paths.
 
 // Sample a strand into world-space polyline edges for distance testing.
 function strandEdges(s) {
