@@ -4,21 +4,32 @@ import "./style.css";
 /* ------------------------------------------------------------------ *
  * Spline Experiment — an interactive Spiro-curve editor.
  *
- * The model is just an array of control points { x, y, type }, where
- * `type` is one of libspiro's knot types: "corner" (G0), "g2", "g4".
- * On every change we hand a clone of that array to libspiro-js, which
- * solves the Spiro curve and returns a list of bezier "strands" that
- * we stroke onto the canvas.
+ * Control points live in *world* coordinates. A view transform
+ * { x, y, scale } maps world -> screen so the canvas can be panned and
+ * zoomed; screen <-> world conversions happen at the input boundary.
+ * On every change we hand a clone of the point array to libspiro-js,
+ * which solves the Spiro curve into bezier "strands" that we stroke.
  * ------------------------------------------------------------------ */
 
 const POINT_TYPES = ["corner", "g2", "g4"];
 // Colour for a knot type, read live from CSS so it tracks the active theme.
 const typeColor = (type) => getVar(`--${type}`) || getVar("--point");
-const HIT_RADIUS = 9; // px, for selecting/dragging a point
+const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
+
+// Custom pen cursor (SVG data URI) shown when a click would add a point.
+const PEN_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 21 6 13 17 2 22 7 11 18Z' fill='%23111' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/></svg>\") 3 21, crosshair";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const noticeEl = document.getElementById("notice");
+const undoBtn = document.getElementById("undo-btn");
+const redoBtn = document.getElementById("redo-btn");
+const zoomLabel = document.getElementById("zoom-reset");
+
+const view = { x: 0, y: 0, scale: 1 };
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 5;
 
 const state = {
   points: [],
@@ -26,24 +37,28 @@ const state = {
   activeType: "g2", // knot type given to newly drawn points
   closed: false,
   showPolygon: true,
-  dragging: -1,
-  dragMoved: false,
+  dragging: -1, // index of the point being dragged, or -1
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
+
+// Transient input flags (not part of the document / not undoable).
+let isPanning = false;
+let panStart = null;
+let spaceHeld = false;
+let lastMouse = { x: 0, y: 0 };
 
 /* ------------------------------ Setup ----------------------------- */
 
 function getVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 let dpr = 1;
 function resize() {
   dpr = window.devicePixelRatio || 1;
-  const { clientWidth: w, clientHeight: h } = canvas;
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  canvas.width = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
   render();
 }
 // Track the canvas's real size. This also handles the first layout, which in
@@ -53,28 +68,37 @@ let didInitialDemo = false;
 new ResizeObserver(() => {
   const changed = canvas.width !== Math.round(canvas.clientWidth * dpr);
   resize();
-  // Place the demo once we actually have a sized canvas to place it on.
   if (changed && !didInitialDemo && canvas.clientWidth > 0) {
     didInitialDemo = true;
     loadDemo();
   }
 }).observe(canvas);
 
-/* --------------------------- Geometry ----------------------------- */
+/* ------------------------- Coordinates ---------------------------- */
 
+// Pointer position in screen (CSS) pixels relative to the canvas.
 function eventPos(e) {
   const r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
+function screenToWorld(sx, sy) {
+  return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale };
+}
+function worldToScreen(wx, wy) {
+  return { x: wx * view.scale + view.x, y: wy * view.scale + view.y };
+}
 
-function hitTest(pos) {
-  // topmost (last drawn) first
+// Index of the point under a *world* position, within a screen-space radius.
+function hitTest(world) {
+  const r = HIT_RADIUS / view.scale;
   for (let i = state.points.length - 1; i >= 0; i--) {
     const p = state.points[i];
-    if (Math.hypot(p.x - pos.x, p.y - pos.y) <= HIT_RADIUS) return i;
+    if (Math.hypot(p.x - world.x, p.y - world.y) <= r) return i;
   }
   return -1;
 }
+
+/* ----------------------------- Solve ------------------------------ */
 
 const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
 const strandOk = (s) =>
@@ -117,29 +141,40 @@ function solve() {
 function render() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+  // Clear in device space, then draw everything in world space.
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  drawGrid(w, h);
+  ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.x, dpr * view.y);
 
+  drawGrid();
   const strands = solve();
   if (state.showPolygon) drawPolygon();
   drawCurve(strands);
   drawPoints();
+
   updateStatus();
   updateNotice();
+  updateViewLabel();
 }
 
-function drawGrid(w, h) {
+// Grid drawn in world space, covering the visible region, so it pans and
+// zooms with the drawing. Scale is clamped, keeping line density reasonable.
+function drawGrid() {
   const step = 32;
+  const tl = screenToWorld(0, 0);
+  const br = screenToWorld(canvas.clientWidth, canvas.clientHeight);
+  const x0 = Math.floor(tl.x / step) * step;
+  const y0 = Math.floor(tl.y / step) * step;
   ctx.strokeStyle = getVar("--grid");
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1 / view.scale;
   ctx.beginPath();
-  for (let x = 0; x <= w; x += step) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
+  for (let x = x0; x <= br.x; x += step) {
+    ctx.moveTo(x, tl.y);
+    ctx.lineTo(x, br.y);
   }
-  for (let y = 0; y <= h; y += step) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
+  for (let y = y0; y <= br.y; y += step) {
+    ctx.moveTo(tl.x, y);
+    ctx.lineTo(br.x, y);
   }
   ctx.stroke();
 }
@@ -147,8 +182,8 @@ function drawGrid(w, h) {
 function drawPolygon() {
   if (state.points.length < 2) return;
   ctx.strokeStyle = getVar("--line");
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1 / view.scale;
+  ctx.setLineDash([4 / view.scale, 4 / view.scale]);
   ctx.beginPath();
   state.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
   if (state.closed) ctx.closePath();
@@ -159,7 +194,7 @@ function drawPolygon() {
 function drawCurve(strands) {
   if (!strands.length) return;
   ctx.strokeStyle = getVar("--curve");
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2 / view.scale;
   ctx.beginPath();
   for (const s of strands) {
     ctx.moveTo(s.start.x, s.start.y);
@@ -173,16 +208,69 @@ function drawCurve(strands) {
 }
 
 function drawPoints() {
+  const rBase = 4.5 / view.scale;
+  const rSel = 6 / view.scale;
+  ctx.lineWidth = 2 / view.scale;
   state.points.forEach((p, i) => {
     const selected = i === state.selected;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, selected ? 6 : 4.5, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, selected ? rSel : rBase, 0, Math.PI * 2);
     ctx.fillStyle = typeColor(p.type);
     ctx.fill();
-    ctx.lineWidth = 2;
     ctx.strokeStyle = selected ? getVar("--point-sel") : getVar("--point-outline");
     ctx.stroke();
   });
+}
+
+/* ------------------------------ View ------------------------------ */
+
+// Zoom about a screen point, keeping the world point under it fixed.
+function zoomAt(sx, sy, factor) {
+  const before = screenToWorld(sx, sy);
+  view.scale = clamp(view.scale * factor, MIN_SCALE, MAX_SCALE);
+  view.x = sx - before.x * view.scale;
+  view.y = sy - before.y * view.scale;
+  render();
+}
+
+// Reset to 100% and centre the content (or the origin when empty).
+function resetView() {
+  view.scale = 1;
+  if (state.points.length) {
+    const b = pointBounds(state.points);
+    view.x = canvas.clientWidth / 2 - (b.minx + b.maxx) / 2;
+    view.y = canvas.clientHeight / 2 - (b.miny + b.maxy) / 2;
+  } else {
+    view.x = 0;
+    view.y = 0;
+  }
+  render();
+}
+
+function pointBounds(pts) {
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  return { minx: Math.min(...xs), maxx: Math.max(...xs), miny: Math.min(...ys), maxy: Math.max(...ys) };
+}
+
+function updateViewLabel() {
+  zoomLabel.textContent = `${Math.round(view.scale * 100)}%`;
+}
+
+/* ----------------------------- Cursor ----------------------------- */
+
+let currentCursor = "";
+function cursorFor(screen) {
+  if (isPanning) return "grabbing";
+  if (spaceHeld) return "grab";
+  if (state.dragging >= 0) return "grabbing";
+  return hitTest(screenToWorld(screen.x, screen.y)) >= 0 ? "grab" : "pen";
+}
+function refreshCursor() {
+  const name = cursorFor(lastMouse);
+  if (name === currentCursor) return;
+  currentCursor = name;
+  canvas.style.cursor = name === "pen" ? PEN_CURSOR : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
@@ -190,8 +278,7 @@ function drawPoints() {
 function updateStatus() {
   const n = state.points.length;
   const sel = state.selected >= 0 ? state.points[state.selected] : null;
-  const status = document.getElementById("status");
-  status.textContent = sel
+  document.getElementById("status").textContent = sel
     ? `point ${state.selected + 1}/${n} · ${sel.type}`
     : `${n} point${n === 1 ? "" : "s"}`;
 
@@ -200,7 +287,6 @@ function updateStatus() {
   });
 }
 
-// Show or hide the little message in the corner of the drawing pane.
 function updateNotice() {
   const n = state.notice;
   noticeEl.hidden = !n;
@@ -213,50 +299,162 @@ function updateNotice() {
 // reads its colours from CSS variables) picks up the new theme immediately.
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 
+/* --------------------------- History ------------------------------ */
+// Snapshot-based undo/redo of the document (points + closed state). View,
+// selection, and the active tool type are deliberately not tracked.
+
+let history = [];
+let histIndex = -1;
+
+const snapshot = () => JSON.stringify({ points: state.points, closed: state.closed });
+
+// Record the current state as a new history entry (no-op if nothing changed).
+function commit() {
+  const snap = snapshot();
+  if (histIndex >= 0 && history[histIndex] === snap) return;
+  history = history.slice(0, histIndex + 1);
+  history.push(snap);
+  histIndex = history.length - 1;
+  updateHistoryButtons();
+}
+
+function restore(snap) {
+  const doc = JSON.parse(snap);
+  state.points = doc.points;
+  state.closed = doc.closed;
+  document.getElementById("closed-toggle").checked = state.closed;
+  state.selected = Math.min(state.selected, state.points.length - 1);
+  render();
+}
+
+function undo() {
+  if (histIndex <= 0) return;
+  restore(history[--histIndex]);
+  updateHistoryButtons();
+}
+function redo() {
+  if (histIndex >= history.length - 1) return;
+  restore(history[++histIndex]);
+  updateHistoryButtons();
+}
+function updateHistoryButtons() {
+  undoBtn.disabled = histIndex <= 0;
+  redoBtn.disabled = histIndex >= history.length - 1;
+}
+
 /* -------------------------- Interaction --------------------------- */
 
 canvas.addEventListener("pointerdown", (e) => {
-  const pos = eventPos(e);
-  const hit = hitTest(pos);
+  lastMouse = eventPos(e);
+
+  // Pan with space+drag or the middle mouse button.
+  if (spaceHeld || e.button === 1) {
+    e.preventDefault();
+    isPanning = true;
+    panStart = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+    canvas.setPointerCapture(e.pointerId);
+    refreshCursor();
+    return;
+  }
+  if (e.button !== 0) return;
+
+  const world = screenToWorld(lastMouse.x, lastMouse.y);
+  const hit = hitTest(world);
   if (hit >= 0) {
     state.selected = hit;
     // Adopt the clicked point's type as the active type, so it carries into
     // any points drawn next.
     state.activeType = state.points[hit].type;
     state.dragging = hit;
-    state.dragMoved = false;
   } else {
     // New points take the active (last-chosen) type.
-    state.points.push({ x: pos.x, y: pos.y, type: state.activeType });
+    state.points.push({ x: world.x, y: world.y, type: state.activeType });
     state.selected = state.points.length - 1;
     state.dragging = state.selected;
-    state.dragMoved = true;
   }
   canvas.setPointerCapture(e.pointerId);
+  refreshCursor();
   render();
 });
 
 canvas.addEventListener("pointermove", (e) => {
-  if (state.dragging < 0) return;
-  const pos = eventPos(e);
-  const p = state.points[state.dragging];
-  p.x = pos.x;
-  p.y = pos.y;
-  state.dragMoved = true;
-  render();
+  lastMouse = eventPos(e);
+
+  if (isPanning) {
+    view.x = panStart.vx + (e.clientX - panStart.x);
+    view.y = panStart.vy + (e.clientY - panStart.y);
+    render();
+    return;
+  }
+  if (state.dragging >= 0) {
+    const world = screenToWorld(lastMouse.x, lastMouse.y);
+    state.points[state.dragging].x = world.x;
+    state.points[state.dragging].y = world.y;
+    render();
+    return;
+  }
+  refreshCursor();
 });
 
 canvas.addEventListener("pointerup", (e) => {
-  state.dragging = -1;
+  if (isPanning) {
+    isPanning = false;
+  } else if (state.dragging >= 0) {
+    state.dragging = -1;
+    commit(); // one history entry per add/move gesture
+  }
   canvas.releasePointerCapture(e.pointerId);
+  refreshCursor();
 });
 
+// Wheel: pan by default; zoom (about the cursor) with ctrl/cmd or a pinch.
+canvas.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const pos = eventPos(e);
+      zoomAt(pos.x, pos.y, Math.exp(-e.deltaY * 0.01));
+    } else {
+      view.x -= e.deltaX;
+      view.y -= e.deltaY;
+      render();
+    }
+  },
+  { passive: false }
+);
+
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Backspace" || e.key === "Delete") {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && (e.key === "z" || e.key === "Z")) {
+    e.preventDefault();
+    e.shiftKey ? redo() : undo();
+    return;
+  }
+  if (mod && (e.key === "y" || e.key === "Y")) {
+    e.preventDefault();
+    redo();
+    return;
+  }
+  if (mod) return; // leave other shortcuts (copy/paste/etc.) alone
+
+  if (e.key === " ") {
+    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    e.preventDefault();
+    spaceHeld = true;
+    refreshCursor();
+  } else if (e.key === "Backspace" || e.key === "Delete") {
     e.preventDefault();
     deleteSelected();
   } else if (e.key >= "1" && e.key <= "3") {
     setType(POINT_TYPES[+e.key - 1]);
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.key === " ") {
+    spaceHeld = false;
+    refreshCursor();
   }
 });
 
@@ -271,8 +469,13 @@ function setClosed(value) {
 function setType(type) {
   // Becomes the type for future points, and retypes the selected point too.
   state.activeType = type;
-  if (state.selected >= 0) state.points[state.selected].type = type;
-  render();
+  if (state.selected >= 0) {
+    state.points[state.selected].type = type;
+    render();
+    commit();
+  } else {
+    render(); // tool-only change; nothing to undo
+  }
 }
 
 function deleteSelected() {
@@ -280,6 +483,7 @@ function deleteSelected() {
   state.points.splice(state.selected, 1);
   state.selected = Math.min(state.selected, state.points.length - 1);
   render();
+  commit();
 }
 
 function loadDemo() {
@@ -288,25 +492,34 @@ function loadDemo() {
   const cx = w / 2;
   const cy = h / 2;
   const r = Math.min(w, h) * 0.28;
-  // a rounded 5-point star-ish loop to show off the smoothing
+  // a rounded 6-point loop to show off the smoothing
   state.points = [];
   const n = 6;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     const rad = i % 2 === 0 ? r : r * 0.55;
-    state.points.push({
-      x: cx + Math.cos(a) * rad,
-      y: cy + Math.sin(a) * rad,
-      type: "g2",
-    });
+    state.points.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad, type: "g2" });
   }
   setClosed(true); // the demo is a closed loop
   state.activeType = "g2";
   state.selected = -1;
   render();
+  commit();
 }
 
-/* Build an SVG path "d" string from the solved strands. */
+/* ----------------------------- Export ----------------------------- */
+
+const fmt = (n) => Math.round(n * 100) / 100;
+
+function strandBounds(strands) {
+  const pts = [];
+  for (const s of strands) {
+    pts.push(s.start, s.end);
+    if (s.order === 3) pts.push(s.c1, s.c2);
+  }
+  return pointBounds(pts);
+}
+
 function toSvgPath(strands) {
   if (!strands.length) return "";
   let d = `M ${fmt(strands[0].start.x)} ${fmt(strands[0].start.y)}`;
@@ -320,20 +533,22 @@ function toSvgPath(strands) {
   if (state.closed) d += " Z";
   return d;
 }
-const fmt = (n) => Math.round(n * 100) / 100;
 
 function exportSvg() {
   const strands = solve();
   const d = toSvgPath(strands);
   if (!d) return;
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  // Export tight to the content, independent of the current pan/zoom.
+  const pad = 8;
+  const b = strandBounds(strands);
+  const w = fmt(b.maxx - b.minx + pad * 2);
+  const h = fmt(b.maxy - b.miny + pad * 2);
+  const vb = `${fmt(b.minx - pad)} ${fmt(b.miny - pad)} ${w} ${h}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}">
   <path d="${d}" fill="none" stroke="black" stroke-width="2"/>
 </svg>
 `;
-  const blob = new Blob([svg], { type: "image/svg+xml" });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = "spline.svg";
@@ -350,6 +565,7 @@ document.getElementById("type-buttons").addEventListener("click", (e) => {
 document.getElementById("closed-toggle").addEventListener("change", (e) => {
   state.closed = e.target.checked;
   render();
+  commit();
 });
 document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
@@ -361,9 +577,20 @@ document.getElementById("clear-btn").addEventListener("click", () => {
   state.selected = -1;
   setClosed(false); // start a fresh drawing as an open path
   render();
+  commit();
 });
 document.getElementById("demo-btn").addEventListener("click", loadDemo);
 document.getElementById("export-btn").addEventListener("click", exportSvg);
+
+undoBtn.addEventListener("click", undo);
+redoBtn.addEventListener("click", redo);
+document.getElementById("zoom-in").addEventListener("click", () =>
+  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2)
+);
+document.getElementById("zoom-out").addEventListener("click", () =>
+  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2)
+);
+zoomLabel.addEventListener("click", resetView);
 
 // Initial sizing + demo are driven by the ResizeObserver above, which fires
 // once the canvas has a real layout size.

@@ -32,6 +32,14 @@
         </section>
 
         <section>
+          <h2>Edit</h2>
+          <div class="btn-row">
+            <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↶ Undo</button>
+            <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↷ Redo</button>
+          </div>
+        </section>
+
+        <section>
           <h2>Actions</h2>
           <div class="btn-col">
             <button id="delete-btn">Delete selected point</button>
@@ -48,6 +56,8 @@
             <li><b>Drag</b> a point to move it</li>
             <li><b>Click</b> a point to select it, then pick a type</li>
             <li><b>Backspace</b> deletes the selected point</li>
+            <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom</li>
+            <li><b>Space-drag</b> or middle-drag to pan</li>
           </ul>
         </section>
 
@@ -60,6 +70,11 @@
       <main id="canvas-wrap">
         <canvas id="canvas"></canvas>
         <div id="notice" class="notice" hidden></div>
+        <div id="view-controls">
+          <button id="zoom-out" title="Zoom out">−</button>
+          <button id="zoom-reset" title="Reset view">100%</button>
+          <button id="zoom-in" title="Zoom in">+</button>
+        </div>
       </main>
     </div>
 
