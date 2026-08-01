@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spline Experiment — Spiro curve editor</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <h1>Spline Experiment</h1>
+        <p class="sub">Spiro curves via <code>libspiro-js</code></p>
+
+        <section>
+          <h2>Point type</h2>
+          <p class="hint">Applies to the selected point.</p>
+          <div class="btn-row" id="type-buttons">
+            <button data-type="corner" title="G0 — sharp corner">Corner</button>
+            <button data-type="g2" title="G2 — smooth, curvature continuous">G2</button>
+            <button data-type="g4" title="G4 — very smooth">G4</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Path</h2>
+          <label class="check">
+            <input type="checkbox" id="closed-toggle" /> Closed loop
+          </label>
+          <label class="check">
+            <input type="checkbox" id="polygon-toggle" checked /> Show control polygon
+          </label>
+        </section>
+
+        <section>
+          <h2>Actions</h2>
+          <div class="btn-col">
+            <button id="delete-btn">Delete selected point</button>
+            <button id="clear-btn">Clear all</button>
+            <button id="demo-btn">Load demo</button>
+            <button id="export-btn" class="primary">Export SVG</button>
+          </div>
+        </section>
+
+        <section class="help">
+          <h2>How to use</h2>
+          <ul>
+            <li><b>Click</b> empty canvas to add a point</li>
+            <li><b>Drag</b> a point to move it</li>
+            <li><b>Click</b> a point to select it, then pick a type</li>
+            <li><b>Backspace</b> deletes the selected point</li>
+          </ul>
+        </section>
+
+        <footer>
+          <span id="status">0 points</span>
+          <span class="lic">GPL-3.0</span>
+        </footer>
+      </aside>
+
+      <main id="canvas-wrap">
+        <canvas id="canvas"></canvas>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

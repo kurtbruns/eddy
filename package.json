@@ -1,0 +1,18 @@
+{
+  "name": "spline-experiment",
+  "version": "0.1.0",
+  "description": "A web app for drawing Spiro splines, built on libspiro-js.",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "libspiro-js": "^0.4.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}
