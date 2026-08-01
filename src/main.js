@@ -1,4 +1,4 @@
-import { spiroToBezier } from "spiro";
+import { spiroToBezierOnContext } from "spiro";
 import "./style.css";
 
 /* ------------------------------------------------------------------ *
@@ -21,6 +21,9 @@ const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
 // Custom pen cursor (SVG data URI) shown when a click would add a point.
 const PEN_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M3 21 6 13 17 2 22 7 11 18Z' fill='%23111' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/></svg>\") 3 21, crosshair";
+// "+" cursor shown when a click would insert a point into the curve under it.
+const INSERT_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M12 5v14M5 12h14' stroke='%23fff' stroke-width='5' stroke-linecap='round'/><path d='M12 5v14M5 12h14' stroke='%23111' stroke-width='2.5' stroke-linecap='round'/></svg>\") 12 12, cell";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -99,6 +102,9 @@ function eventPos(e) {
 function screenToWorld(sx, sy) {
   return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale };
 }
+function worldToScreen(wx, wy) {
+  return { x: wx * view.scale + view.x, y: wy * view.scale + view.y };
+}
 
 // The point under a *world* position, within a screen-space radius. Searches
 // paths top-most first. Returns { path, i } or null.
@@ -159,18 +165,98 @@ const strandOk = (s) =>
 
 // Solve one path into bezier strands. { strands, error } — error is true when
 // spiro can't converge (e.g. coincident points produce NaN control points).
+//
+// Each strand is tagged with `seg`, the index of the control point its segment
+// starts from — spiro adaptively subdivides a segment into several strands, so
+// this is how a curve hit maps back to an insertion index (`seg + 1`). It comes
+// from a per-knot `af` callback that spiro fires as the output reaches each knot.
 function solvePath(points, closed) {
   if (points.length < 2) return { strands: [], error: false };
-  const spiros = points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
-  let strands = [];
+
+  let seg = 0;
+  const src = points.map((p, i) => ({
+    x: p.x,
+    y: p.y,
+    type: p.type,
+    af() {
+      seg = i;
+    },
+  }));
+
+  const strands = [];
+  let last = null;
+  const ctx = {
+    beginShape() {},
+    endShape() {},
+    moveTo(x, y) {
+      last = { x, y };
+    },
+    lineTo(x, y) {
+      strands.push({ order: 1, start: last, end: { x, y }, seg });
+      last = { x, y };
+    },
+    cubicTo(x1, y1, x2, y2, x, y) {
+      strands.push({ order: 3, start: last, c1: { x: x1, y: y1 }, c2: { x: x2, y: y2 }, end: { x, y }, seg });
+      last = { x, y };
+    },
+  };
   try {
-    strands = spiroToBezier(spiros, closed) || [];
+    spiroToBezierOnContext(src, closed, ctx);
   } catch (err) {
     console.warn("spiro solve failed:", err);
-    strands = [];
+    return { strands: [], error: true };
   }
   if (!strands.length || !strands.every(strandOk)) return { strands: [], error: true };
   return { strands, error: false };
+}
+
+const INSERT_THRESHOLD = 6; // screen px; < HIT_RADIUS so a point still wins near the line
+
+// Sample a strand into world-space polyline edges for distance testing.
+function strandEdges(s) {
+  if (s.order === 1) return [[s.start, s.end]];
+  const N = 14;
+  const pts = [];
+  for (let k = 0; k <= N; k++) pts.push(strandAt(s, k / N));
+  const edges = [];
+  for (let k = 0; k < N; k++) edges.push([pts[k], pts[k + 1]]);
+  return edges;
+}
+function strandAt(s, t) {
+  const u = 1 - t;
+  if (s.order === 3) {
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return { x: a * s.start.x + b * s.c1.x + c * s.c2.x + d * s.end.x, y: a * s.start.y + b * s.c1.y + c * s.c2.y + d * s.end.y };
+  }
+  const a = u * u, b = 2 * u * t, c = t * t; // quadratic
+  return { x: a * s.start.x + b * s.c1.x + c * s.end.x, y: a * s.start.y + b * s.c1.y + c * s.end.y };
+}
+// Distance from point p to segment ab, plus the clamped parameter t. Screen space.
+function projToSeg(p, a, b) {
+  const abx = b.x - a.x, aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
+  return { d: Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby)), t };
+}
+
+// The closest point on any curve to a screen position, if within threshold.
+// Returns { path, index, world } — where a click would insert a control point.
+function curveHit(screen) {
+  let best = null;
+  for (const path of state.paths) {
+    const { strands } = solvePath(path.points, path.closed);
+    for (const s of strands) {
+      for (const [a, b] of strandEdges(s)) {
+        const as = worldToScreen(a.x, a.y);
+        const bs = worldToScreen(b.x, b.y);
+        const { d, t } = projToSeg(screen, as, bs);
+        if (d <= INSERT_THRESHOLD && (!best || d < best.d)) {
+          best = { d, path, index: s.seg + 1, world: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } };
+        }
+      }
+    }
+  }
+  return best;
 }
 
 /* --------------------------- Rendering ---------------------------- */
@@ -401,13 +487,15 @@ function cursorFor(screen) {
   if (spaceHeld) return "grab";
   if (state.dragging) return "grabbing";
   if (state.hoverConnect) return "pointer"; // click to join/close
-  return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "pen";
+  if (hitTest(screenToWorld(screen.x, screen.y))) return "grab"; // a point wins
+  if (curveHit(screen)) return "insert"; // over the curve → insert
+  return "pen";
 }
 function refreshCursor() {
   const name = cursorFor(lastMouse);
   if (name === currentCursor) return;
   currentCursor = name;
-  canvas.style.cursor = name === "pen" ? PEN_CURSOR : name;
+  canvas.style.cursor = name === "pen" ? PEN_CURSOR : name === "insert" ? INSERT_CURSOR : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
@@ -541,40 +629,55 @@ canvas.addEventListener("pointerdown", (e) => {
   }
 
   if (hit) {
-    // Select and move an existing point; its path becomes active so drawing
-    // resumes on it. Adopt its type as the active type.
+    // Select and move an existing point. Adopt its type as the active type.
     const prevActive = state.activePath;
     state.selected = hit;
-    state.activePath = hit.path;
     state.activeType = hit.path.points[hit.i].type;
     state.dragging = hit;
-    // Clicking an endpoint switches the drawing end to it; clicking a mid-path
-    // point keeps the end we were drawing from (defaulting to the tail when we
-    // switch to a different path).
-    const last = hit.path.points.length - 1;
-    if (hit.i === last) state.drawEnd = "end";
-    else if (hit.i === 0) state.drawEnd = "start";
-    else if (hit.path !== prevActive) state.drawEnd = "end";
-  } else {
-    // Append to the active path (at the drawing end), or start a new one.
-    let path = state.activePath;
-    if (!path) {
-      path = { points: [], closed: false };
-      state.paths.push(path);
-      state.activePath = path;
-      state.drawEnd = "end";
-    }
-    const pt = { x: world.x, y: world.y, type: state.activeType };
-    let i;
-    if (state.drawEnd === "start") {
-      path.points.unshift(pt);
-      i = 0;
+    if (hit.path.closed) {
+      // A closed loop has no free end to extend, so it isn't a drawing target;
+      // selecting one of its points is for editing only.
+      state.activePath = null;
     } else {
-      path.points.push(pt);
-      i = path.points.length - 1;
+      state.activePath = hit.path;
+      // Clicking an endpoint switches the drawing end to it; clicking a mid-path
+      // point keeps the end we were drawing from (defaulting to the tail when we
+      // switch to a different path).
+      const last = hit.path.points.length - 1;
+      if (hit.i === last) state.drawEnd = "end";
+      else if (hit.i === 0) state.drawEnd = "start";
+      else if (hit.path !== prevActive) state.drawEnd = "end";
     }
-    state.selected = { path, i };
-    state.dragging = { path, i };
+  } else {
+    const insert = curveHit(lastMouse);
+    if (insert) {
+      // Insert a point into the curve under the cursor (open or closed path).
+      insert.path.points.splice(insert.index, 0, { x: insert.world.x, y: insert.world.y, type: state.activeType });
+      state.selected = { path: insert.path, i: insert.index };
+      state.dragging = { path: insert.path, i: insert.index };
+      state.activePath = null; // editing the path, not extending an end
+    } else {
+      // Append to the active open path (at the drawing end), or start a new one.
+      // A closed path can't be appended to, so fall through to a fresh spline.
+      let path = state.activePath;
+      if (!path || path.closed) {
+        path = { points: [], closed: false };
+        state.paths.push(path);
+        state.activePath = path;
+        state.drawEnd = "end";
+      }
+      const pt = { x: world.x, y: world.y, type: state.activeType };
+      let i;
+      if (state.drawEnd === "start") {
+        path.points.unshift(pt);
+        i = 0;
+      } else {
+        path.points.push(pt);
+        i = path.points.length - 1;
+      }
+      state.selected = { path, i };
+      state.dragging = { path, i };
+    }
   }
   canvas.setPointerCapture(e.pointerId);
   refreshCursor();
@@ -856,6 +959,10 @@ closedToggle.addEventListener("change", (e) => {
   const tp = targetPath();
   if (!tp) return;
   tp.closed = e.target.checked;
+  if (tp.closed && tp === state.activePath) {
+    state.activePath = null; // a loop has no free end to keep drawing from
+    state.drawEnd = "end";
+  }
   render();
   commit();
 });
