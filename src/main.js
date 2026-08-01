@@ -150,13 +150,17 @@ function render() {
   drawGrid();
 
   let anyError = false;
+  let activeStrands = null;
   for (const path of state.paths) {
     const { strands, error } = solvePath(path.points, path.closed);
     anyError = anyError || error;
     if (state.showPolygon) drawPolygon(path);
     drawCurve(strands);
     drawPoints(path);
+    if (path === state.activePath && !path.closed) activeStrands = strands;
   }
+  // Show where the active (open) spline would continue.
+  if (activeStrands) drawContinuationArrow(activeStrands);
 
   // Aggregate notice across all paths.
   if (allPoints().length === 0) state.notice = null;
@@ -236,6 +240,50 @@ function drawPoints(path) {
     ctx.strokeStyle = selected ? getVar("--point-sel") : getVar("--point-outline");
     ctx.stroke();
   });
+}
+
+// A small arrow off the active spline's endpoint, along the curve's outgoing
+// tangent, hinting where the next point would extend it. Marks the active path.
+function drawContinuationArrow(strands) {
+  if (!strands.length) return;
+  const last = strands[strands.length - 1];
+  const tip = last.end;
+  // Outgoing tangent: the last bezier control -> endpoint (or the line's).
+  const from = last.order === 3 ? last.c2 : last.start;
+  let tx = tip.x - from.x;
+  let ty = tip.y - from.y;
+  const len = Math.hypot(tx, ty);
+  if (len < 1e-6) return;
+  tx /= len;
+  ty /= len;
+
+  const s = 1 / view.scale; // keep sizes constant on screen
+  const gap = 8 * s; // clear the endpoint dot
+  const shaft = 20 * s;
+  const head = 8 * s;
+  const halfW = 5 * s;
+  const nx = -ty;
+  const ny = tx;
+  const sx = tip.x + tx * gap;
+  const sy = tip.y + ty * gap;
+  const bx = tip.x + tx * (gap + shaft); // base of the arrowhead
+  const by = tip.y + ty * (gap + shaft);
+
+  ctx.strokeStyle = getVar("--line");
+  ctx.fillStyle = getVar("--line");
+  ctx.lineWidth = 1.5 * s;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(bx + tx * head, by + ty * head); // tip
+  ctx.lineTo(bx + nx * halfW, by + ny * halfW);
+  ctx.lineTo(bx - nx * halfW, by - ny * halfW);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineCap = "butt";
 }
 
 /* ------------------------------ View ------------------------------ */
@@ -513,10 +561,12 @@ window.addEventListener("keyup", (e) => {
 
 /* --------------------------- Commands ----------------------------- */
 
-// Stop appending to the active spline; the next empty click starts a new one.
+// Stop appending to the active spline (next empty click starts a new one) and
+// clear the selection — Escape returns to a clean "nothing in progress" state.
 function stopDrawing() {
-  if (!state.activePath) return;
+  if (!state.activePath && !state.selected) return;
   state.activePath = null;
+  state.selected = null;
   refreshCursor();
   render();
 }
