@@ -43,6 +43,7 @@ const state = {
   activeType: "g2", // knot type given to newly drawn points
   showPolygon: true,
   dragging: null, // { path, i } being dragged, or null
+  hoverConnect: null, // { path, i, kind } endpoint a click would join/close to
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
 
@@ -115,6 +116,24 @@ function hitTest(world) {
 // The path whose "Closed loop" state the checkbox reflects/controls.
 const targetPath = () => state.selected?.path || state.activePath || null;
 
+// While drawing `active`, decide what clicking the point `hit` would do:
+//  - "close"   → the active spline's own start point (joins it into a loop)
+//  - "connect" → a free endpoint of another open spline (merges the two)
+//  - null      → not a valid join target (normal select/drag)
+// Only endpoints of open paths qualify; a closed loop has no free ends.
+function endpointRole(hit, active) {
+  if (!active) return null;
+  const { path, i } = hit;
+  if (path.closed) return null;
+  const isEndpoint = i === 0 || i === path.points.length - 1;
+  if (!isEndpoint) return null;
+  if (path === active) {
+    // Clicking our own start closes the loop; clicking our drawing end does nothing special.
+    return i === 0 && active.points.length >= 3 ? { kind: "close" } : null;
+  }
+  return { kind: "connect" };
+}
+
 /* ----------------------------- Solve ------------------------------ */
 
 const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -161,8 +180,9 @@ function render() {
     drawPoints(path);
     if (path === state.activePath && !path.closed) activeStrands = strands;
   }
-  // Show where the active (open) spline would continue.
-  if (activeStrands) drawContinuationArrow(activeStrands);
+  // Preview a pending join/close, else show where the active spline continues.
+  if (state.activePath && state.hoverConnect) drawConnectPreview();
+  else if (activeStrands) drawContinuationArrow(activeStrands);
 
   // Aggregate notice across all paths.
   if (allPoints().length === 0) state.notice = null;
@@ -291,6 +311,27 @@ function drawContinuationArrow(strands) {
   ctx.lineCap = "butt";
 }
 
+// Preview the join a click would make: a connector from the active spline's
+// drawing end to the target endpoint, with a ring marking the target.
+function drawConnectPreview() {
+  const hc = state.hoverConnect;
+  const active = state.activePath;
+  const from = active.points[active.points.length - 1];
+  const to = hc.kind === "close" ? active.points[0] : hc.path.points[hc.i];
+  const s = 1 / view.scale;
+
+  ctx.strokeStyle = getVar("--accent");
+  ctx.fillStyle = getVar("--accent");
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(to.x, to.y, 7 * s, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
 /* ------------------------------ View ------------------------------ */
 
 // Zoom about a screen point, keeping the world point under it fixed.
@@ -334,6 +375,7 @@ function cursorFor(screen) {
   if (isPanning) return "grabbing";
   if (spaceHeld) return "grab";
   if (state.dragging) return "grabbing";
+  if (state.hoverConnect) return "pointer"; // click to join/close
   return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "pen";
 }
 function refreshCursor() {
@@ -455,6 +497,16 @@ canvas.addEventListener("pointerdown", (e) => {
 
   const world = screenToWorld(lastMouse.x, lastMouse.y);
   const hit = hitTest(world);
+
+  // While drawing, clicking a valid free endpoint joins splines (or closes).
+  const role = hit && endpointRole(hit, state.activePath);
+  if (role) {
+    canvas.setPointerCapture(e.pointerId);
+    if (role.kind === "close") closeActive();
+    else connectTo(hit);
+    return;
+  }
+
   if (hit) {
     // Select and move an existing point; its path becomes active so drawing
     // resumes on it. Adopt its type as the active type.
@@ -497,8 +549,23 @@ canvas.addEventListener("pointermove", (e) => {
     render();
     return;
   }
+
+  // While drawing, highlight a free endpoint the next click would join/close to.
+  let hover = null;
+  if (state.activePath) {
+    const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
+    const role = hit && endpointRole(hit, state.activePath);
+    if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
+  }
+  if (!sameHover(hover, state.hoverConnect)) {
+    state.hoverConnect = hover;
+    render();
+  }
   refreshCursor();
 });
+
+const sameHover = (a, b) =>
+  (!a && !b) || (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
 
 canvas.addEventListener("pointerup", (e) => {
   if (isPanning) {
@@ -572,8 +639,38 @@ function stopDrawing() {
   if (!state.activePath && !state.selected) return;
   state.activePath = null;
   state.selected = null;
+  state.hoverConnect = null;
   refreshCursor();
   render();
+}
+
+// Merge the clicked spline into the active one. The active spline's drawing end
+// (its last point) joins the clicked endpoint; the clicked spline's points are
+// appended, reversed if the far endpoint was clicked, so the join is seamless.
+function connectTo(hit) {
+  const active = state.activePath;
+  const other = hit.path;
+  const forward = hit.i === 0; // clicked the other spline's start
+  const tail = forward ? other.points.slice() : other.points.slice().reverse();
+  active.points = active.points.concat(tail);
+  state.paths.splice(state.paths.indexOf(other), 1);
+  // Keep drawing from the merged spline's new far end.
+  state.selected = null;
+  state.hoverConnect = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Close the active spline into a loop by clicking its own start point.
+function closeActive() {
+  state.activePath.closed = true;
+  state.activePath = null; // a loop has no free end to extend
+  state.selected = null;
+  state.hoverConnect = null;
+  refreshCursor();
+  render();
+  commit();
 }
 
 function setType(type) {
