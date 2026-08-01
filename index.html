@@ -32,17 +32,8 @@
         </section>
 
         <section>
-          <h2>Edit</h2>
-          <div class="btn-row">
-            <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↶ Undo</button>
-            <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↷ Redo</button>
-          </div>
-        </section>
-
-        <section>
-          <h2>Actions</h2>
+          <h2>Document</h2>
           <div class="btn-col">
-            <button id="delete-btn">Delete selected point</button>
             <button id="clear-btn">Clear all</button>
             <button id="demo-btn">Load demo</button>
             <button id="export-btn" class="primary">Export SVG</button>
@@ -69,8 +60,23 @@
 
       <main id="canvas-wrap">
         <canvas id="canvas"></canvas>
+
+        <div class="empty-hint" id="empty-hint" hidden>Click anywhere to add your first point</div>
         <div id="notice" class="notice" hidden></div>
-        <div id="view-controls">
+
+        <div class="canvas-toolbar" id="edit-controls">
+          <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↶</button>
+          <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↷</button>
+          <span class="tb-divider"></span>
+          <button id="delete-btn" title="Delete selected point (⌫)" disabled aria-label="Delete point">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="canvas-toolbar" id="view-controls">
           <button id="zoom-out" title="Zoom out">−</button>
           <button id="zoom-reset" title="Reset view">100%</button>
           <button id="zoom-in" title="Zoom in">+</button>

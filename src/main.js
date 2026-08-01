@@ -25,7 +25,9 @@ const ctx = canvas.getContext("2d");
 const noticeEl = document.getElementById("notice");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
+const deleteBtn = document.getElementById("delete-btn");
 const zoomLabel = document.getElementById("zoom-reset");
+const emptyHintEl = document.getElementById("empty-hint");
 
 const view = { x: 0, y: 0, scale: 1 };
 const MIN_SCALE = 0.2;
@@ -64,13 +66,20 @@ function resize() {
 // Track the canvas's real size. This also handles the first layout, which in
 // Vite dev happens *after* this module runs (CSS is injected via JS), so we
 // can't trust the canvas to have a size at import time.
-let didInitialDemo = false;
+// Preload the demo only when explicitly requested — via the dev:demo server
+// (VITE_START_DEMO) or a ?demo URL param — so the app otherwise opens blank.
+const wantDemo =
+  import.meta.env.VITE_START_DEMO === "true" || new URLSearchParams(location.search).has("demo");
+
+let didInit = false;
 new ResizeObserver(() => {
   const changed = canvas.width !== Math.round(canvas.clientWidth * dpr);
   resize();
-  if (changed && !didInitialDemo && canvas.clientWidth > 0) {
-    didInitialDemo = true;
-    loadDemo();
+  // Run first-time setup once the canvas has a real layout size.
+  if (changed && !didInit && canvas.clientWidth > 0) {
+    didInit = true;
+    if (wantDemo) loadDemo();
+    else commit(); // seed an (empty) history baseline
   }
 }).observe(canvas);
 
@@ -155,6 +164,8 @@ function render() {
   updateStatus();
   updateNotice();
   updateViewLabel();
+  emptyHintEl.hidden = state.points.length > 0;
+  deleteBtn.disabled = state.selected < 0;
 }
 
 // Grid drawn in world space, covering the visible region, so it pans and

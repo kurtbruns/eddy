@@ -12,7 +12,15 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (default http://localhost:5173).
+Then open the URL Vite prints (default http://localhost:5173). The app opens
+to a blank canvas — click to start drawing.
+
+To open with the demo curve preloaded, either append `?demo` to the URL, or run
+the demo dev server (http://localhost:5174):
+
+```bash
+npm run dev:demo
+```
 
 ## Using the editor
 
@@ -21,6 +29,9 @@ Then open the URL Vite prints (default http://localhost:5173).
 - **Click** a point to select it, then choose its knot type.
 - **Backspace / Delete** removes the selected point.
 - Keys **1 / 2 / 3** set the selected point to Corner / G2 / G4.
+- **Scroll** to pan, **⌘/Ctrl+scroll** (or pinch) to zoom; **Space-drag** or
+  middle-drag also pans. The toolbar's **100%** button resets the view.
+- **⌘/Ctrl+Z** / **⌘/Ctrl+Shift+Z** undo and redo.
 
 ### Knot types
 

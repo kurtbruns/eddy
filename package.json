@@ -6,6 +6,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite",
+    "dev:demo": "vite --mode demo --port 5174",
     "build": "vite build",
     "preview": "vite preview"
   },
