@@ -39,9 +39,10 @@ const MAX_SCALE = 5;
 const state = {
   paths: [], // [{ points: [{x,y,type}], closed }]
   activePath: null, // path that empty-clicks append to (null = start a new one)
+  drawEnd: "end", // which end of the active path new points extend from: "start" | "end"
   selected: null, // { path, i } — the selected point
   activeType: "g2", // knot type given to newly drawn points
-  showPolygon: true,
+  showPolygon: false,
   dragging: null, // { path, i } being dragged, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close to
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
