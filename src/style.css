@@ -18,6 +18,9 @@
   --g2: #7bd88f;
   --g4: #6ea8fe;
   --error: #e5484d;
+  --btn-hover: #383843;
+  --btn-active-bg: #34405a;
+  --btn-active-fg: #ffffff;
 }
 
 /* Light theme — adopted automatically when the OS prefers light. */
@@ -40,6 +43,9 @@
     --g2: #1f9d4d;
     --g4: #2f6fed;
     --error: #d3373c;
+    --btn-hover: #e4e4ec;
+    --btn-active-bg: #d7e5ff;
+    --btn-active-fg: #1a49c9;
   }
 }
 
@@ -94,10 +100,10 @@ button {
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s;
 }
-button:hover { background: #383843; }
+button:hover { background: var(--btn-hover); }
 button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
 button.primary:hover { background: var(--accent); }
-button.active { border-color: var(--accent); background: #34405a; color: #fff; }
+button.active { border-color: var(--accent); background: var(--btn-active-bg); color: var(--btn-active-fg); }
 
 .btn-row { display: flex; gap: 6px; }
 .btn-row button { flex: 1; }

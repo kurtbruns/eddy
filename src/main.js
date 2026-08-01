@@ -23,6 +23,7 @@ const noticeEl = document.getElementById("notice");
 const state = {
   points: [],
   selected: -1,
+  activeType: "g2", // knot type given to newly drawn points
   closed: false,
   showPolygon: true,
   dragging: -1,
@@ -195,8 +196,7 @@ function updateStatus() {
     : `${n} point${n === 1 ? "" : "s"}`;
 
   document.querySelectorAll("#type-buttons button").forEach((b) => {
-    b.classList.toggle("active", sel && b.dataset.type === sel.type);
-    b.disabled = !sel;
+    b.classList.toggle("active", b.dataset.type === state.activeType);
   });
 }
 
@@ -220,12 +220,14 @@ canvas.addEventListener("pointerdown", (e) => {
   const hit = hitTest(pos);
   if (hit >= 0) {
     state.selected = hit;
+    // Adopt the clicked point's type as the active type, so it carries into
+    // any points drawn next.
+    state.activeType = state.points[hit].type;
     state.dragging = hit;
     state.dragMoved = false;
   } else {
-    // add a new point of the currently selected type (default corner)
-    const type = state.selected >= 0 ? state.points[state.selected].type : "g4";
-    state.points.push({ x: pos.x, y: pos.y, type });
+    // New points take the active (last-chosen) type.
+    state.points.push({ x: pos.x, y: pos.y, type: state.activeType });
     state.selected = state.points.length - 1;
     state.dragging = state.selected;
     state.dragMoved = true;
@@ -253,16 +255,23 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Backspace" || e.key === "Delete") {
     e.preventDefault();
     deleteSelected();
-  } else if (e.key >= "1" && e.key <= "3" && state.selected >= 0) {
+  } else if (e.key >= "1" && e.key <= "3") {
     setType(POINT_TYPES[+e.key - 1]);
   }
 });
 
 /* --------------------------- Commands ----------------------------- */
 
+// Keep the closed-loop state and its checkbox in sync.
+function setClosed(value) {
+  state.closed = value;
+  document.getElementById("closed-toggle").checked = value;
+}
+
 function setType(type) {
-  if (state.selected < 0) return;
-  state.points[state.selected].type = type;
+  // Becomes the type for future points, and retypes the selected point too.
+  state.activeType = type;
+  if (state.selected >= 0) state.points[state.selected].type = type;
   render();
 }
 
@@ -291,8 +300,8 @@ function loadDemo() {
       type: "g2",
     });
   }
-  state.closed = true;
-  document.getElementById("closed-toggle").checked = true;
+  setClosed(true); // the demo is a closed loop
+  state.activeType = "g2";
   state.selected = -1;
   render();
 }
@@ -350,6 +359,7 @@ document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("clear-btn").addEventListener("click", () => {
   state.points = [];
   state.selected = -1;
+  setClosed(false); // start a fresh drawing as an open path
   render();
 });
 document.getElementById("demo-btn").addEventListener("click", loadDemo);
