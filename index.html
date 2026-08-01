@@ -46,6 +46,7 @@
             <li><b>Click</b> empty canvas to add a point</li>
             <li><b>Drag</b> a point to move it</li>
             <li><b>Click</b> a point to select it, then pick a type</li>
+            <li><b>Esc</b> finishes a spline — next click starts a new one</li>
             <li><b>Backspace</b> deletes the selected point</li>
             <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom</li>
             <li><b>Space-drag</b> or middle-drag to pan</li>
@@ -65,8 +66,8 @@
         <div id="notice" class="notice" hidden></div>
 
         <div class="canvas-toolbar" id="edit-controls">
-          <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↶</button>
-          <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↷</button>
+          <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
+          <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
           <span class="tb-divider"></span>
           <button id="delete-btn" title="Delete selected point (⌫)" disabled aria-label="Delete point">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"

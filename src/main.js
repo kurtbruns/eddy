@@ -4,11 +4,13 @@ import "./style.css";
 /* ------------------------------------------------------------------ *
  * Spline Experiment — an interactive Spiro-curve editor.
  *
- * Control points live in *world* coordinates. A view transform
- * { x, y, scale } maps world -> screen so the canvas can be panned and
- * zoomed; screen <-> world conversions happen at the input boundary.
- * On every change we hand a clone of the point array to libspiro-js,
- * which solves the Spiro curve into bezier "strands" that we stroke.
+ * The document is a list of *paths*, each { points: [{x,y,type}], closed }.
+ * Points live in world coordinates; a view transform { x, y, scale } maps
+ * world -> screen so the canvas can be panned and zoomed.
+ *
+ * One path is "active": empty-canvas clicks append points to it. Escape
+ * stops drawing, so the next empty click begins a fresh spline. Each path
+ * is solved independently by libspiro-js into bezier "strands".
  * ------------------------------------------------------------------ */
 
 const POINT_TYPES = ["corner", "g2", "g4"];
@@ -26,6 +28,7 @@ const noticeEl = document.getElementById("notice");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
+const closedToggle = document.getElementById("closed-toggle");
 const zoomLabel = document.getElementById("zoom-reset");
 const emptyHintEl = document.getElementById("empty-hint");
 
@@ -34,12 +37,12 @@ const MIN_SCALE = 0.2;
 const MAX_SCALE = 5;
 
 const state = {
-  points: [],
-  selected: -1,
+  paths: [], // [{ points: [{x,y,type}], closed }]
+  activePath: null, // path that empty-clicks append to (null = start a new one)
+  selected: null, // { path, i } — the selected point
   activeType: "g2", // knot type given to newly drawn points
-  closed: false,
   showPolygon: true,
-  dragging: -1, // index of the point being dragged, or -1
+  dragging: null, // { path, i } being dragged, or null
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
 
@@ -55,6 +58,7 @@ function getVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const allPoints = () => state.paths.flatMap((p) => p.points);
 
 let dpr = 1;
 function resize() {
@@ -63,19 +67,19 @@ function resize() {
   canvas.height = Math.round(canvas.clientHeight * dpr);
   render();
 }
-// Track the canvas's real size. This also handles the first layout, which in
-// Vite dev happens *after* this module runs (CSS is injected via JS), so we
-// can't trust the canvas to have a size at import time.
+
 // Preload the demo only when explicitly requested — via the dev:demo server
 // (VITE_START_DEMO) or a ?demo URL param — so the app otherwise opens blank.
 const wantDemo =
   import.meta.env.VITE_START_DEMO === "true" || new URLSearchParams(location.search).has("demo");
 
+// Track the canvas's real size. This also handles the first layout, which in
+// Vite dev happens *after* this module runs (CSS is injected via JS), so we
+// can't trust the canvas to have a size at import time.
 let didInit = false;
 new ResizeObserver(() => {
   const changed = canvas.width !== Math.round(canvas.clientWidth * dpr);
   resize();
-  // Run first-time setup once the canvas has a real layout size.
   if (changed && !didInit && canvas.clientWidth > 0) {
     didInit = true;
     if (wantDemo) loadDemo();
@@ -93,19 +97,23 @@ function eventPos(e) {
 function screenToWorld(sx, sy) {
   return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale };
 }
-function worldToScreen(wx, wy) {
-  return { x: wx * view.scale + view.x, y: wy * view.scale + view.y };
-}
 
-// Index of the point under a *world* position, within a screen-space radius.
+// The point under a *world* position, within a screen-space radius. Searches
+// paths top-most first. Returns { path, i } or null.
 function hitTest(world) {
   const r = HIT_RADIUS / view.scale;
-  for (let i = state.points.length - 1; i >= 0; i--) {
-    const p = state.points[i];
-    if (Math.hypot(p.x - world.x, p.y - world.y) <= r) return i;
+  for (let p = state.paths.length - 1; p >= 0; p--) {
+    const path = state.paths[p];
+    for (let i = path.points.length - 1; i >= 0; i--) {
+      const pt = path.points[i];
+      if (Math.hypot(pt.x - world.x, pt.y - world.y) <= r) return { path, i };
+    }
   }
-  return -1;
+  return null;
 }
+
+// The path whose "Closed loop" state the checkbox reflects/controls.
+const targetPath = () => state.selected?.path || state.activePath || null;
 
 /* ----------------------------- Solve ------------------------------ */
 
@@ -113,36 +121,20 @@ const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
 const strandOk = (s) =>
   isFinitePt(s.start) && isFinitePt(s.end) && (s.order !== 3 || (isFinitePt(s.c1) && isFinitePt(s.c2)));
 
-// Ask libspiro-js to solve the current path into bezier strands. Also sets
-// state.notice describing why there is nothing to draw, when that's the case.
-function solve() {
-  state.notice = null;
-  const n = state.points.length;
-  if (n === 0) return [];
-  if (n < 2) {
-    state.notice = { text: "Add another point to form a curve.", kind: "hint" };
-    return [];
-  }
-
-  const spiros = state.points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
+// Solve one path into bezier strands. { strands, error } — error is true when
+// libspiro can't converge (e.g. coincident points produce NaN control points).
+function solvePath(points, closed) {
+  if (points.length < 2) return { strands: [], error: false };
+  const spiros = points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
   let strands = [];
   try {
-    strands = spiroToBezier(spiros, state.closed) || [];
+    strands = spiroToBezier(spiros, closed) || [];
   } catch (err) {
     console.warn("spiro solve failed:", err);
     strands = [];
   }
-
-  // libspiro can fail to converge (or emit NaN control points) for degenerate
-  // configurations — e.g. coincident points. Treat that as an unsolved curve.
-  if (!strands.length || !strands.every(strandOk)) {
-    state.notice = {
-      text: "Couldn't solve a spline for these points — try moving them apart.",
-      kind: "error",
-    };
-    return [];
-  }
-  return strands;
+  if (!strands.length || !strands.every(strandOk)) return { strands: [], error: true };
+  return { strands, error: false };
 }
 
 /* --------------------------- Rendering ---------------------------- */
@@ -156,16 +148,29 @@ function render() {
   ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.x, dpr * view.y);
 
   drawGrid();
-  const strands = solve();
-  if (state.showPolygon) drawPolygon();
-  drawCurve(strands);
-  drawPoints();
+
+  let anyError = false;
+  for (const path of state.paths) {
+    const { strands, error } = solvePath(path.points, path.closed);
+    anyError = anyError || error;
+    if (state.showPolygon) drawPolygon(path);
+    drawCurve(strands);
+    drawPoints(path);
+  }
+
+  // Aggregate notice across all paths.
+  if (allPoints().length === 0) state.notice = null;
+  else if (anyError)
+    state.notice = { text: "Couldn't solve a spline — try moving its points apart.", kind: "error" };
+  else if (state.activePath) state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
+  else state.notice = null;
 
   updateStatus();
   updateNotice();
   updateViewLabel();
-  emptyHintEl.hidden = state.points.length > 0;
-  deleteBtn.disabled = state.selected < 0;
+  updatePathControls();
+  emptyHintEl.hidden = allPoints().length > 0;
+  deleteBtn.disabled = !state.selected;
 }
 
 // Grid drawn in world space, covering the visible region, so it pans and
@@ -190,14 +195,14 @@ function drawGrid() {
   ctx.stroke();
 }
 
-function drawPolygon() {
-  if (state.points.length < 2) return;
+function drawPolygon(path) {
+  if (path.points.length < 2) return;
   ctx.strokeStyle = getVar("--line");
   ctx.lineWidth = 1 / view.scale;
   ctx.setLineDash([4 / view.scale, 4 / view.scale]);
   ctx.beginPath();
-  state.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-  if (state.closed) ctx.closePath();
+  path.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  if (path.closed) ctx.closePath();
   ctx.stroke();
   ctx.setLineDash([]);
 }
@@ -218,12 +223,12 @@ function drawCurve(strands) {
   ctx.stroke();
 }
 
-function drawPoints() {
+function drawPoints(path) {
   const rBase = 4.5 / view.scale;
   const rSel = 6 / view.scale;
   ctx.lineWidth = 2 / view.scale;
-  state.points.forEach((p, i) => {
-    const selected = i === state.selected;
+  path.points.forEach((p, i) => {
+    const selected = state.selected && state.selected.path === path && state.selected.i === i;
     ctx.beginPath();
     ctx.arc(p.x, p.y, selected ? rSel : rBase, 0, Math.PI * 2);
     ctx.fillStyle = typeColor(p.type);
@@ -244,11 +249,12 @@ function zoomAt(sx, sy, factor) {
   render();
 }
 
-// Reset to 100% and centre the content (or the origin when empty).
+// Reset to 100% and centre all content (or the origin when empty).
 function resetView() {
   view.scale = 1;
-  if (state.points.length) {
-    const b = pointBounds(state.points);
+  const pts = allPoints();
+  if (pts.length) {
+    const b = pointBounds(pts);
     view.x = canvas.clientWidth / 2 - (b.minx + b.maxx) / 2;
     view.y = canvas.clientHeight / 2 - (b.miny + b.maxy) / 2;
   } else {
@@ -274,8 +280,8 @@ let currentCursor = "";
 function cursorFor(screen) {
   if (isPanning) return "grabbing";
   if (spaceHeld) return "grab";
-  if (state.dragging >= 0) return "grabbing";
-  return hitTest(screenToWorld(screen.x, screen.y)) >= 0 ? "grab" : "pen";
+  if (state.dragging) return "grabbing";
+  return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "pen";
 }
 function refreshCursor() {
   const name = cursorFor(lastMouse);
@@ -287,15 +293,27 @@ function refreshCursor() {
 /* ----------------------------- UI --------------------------------- */
 
 function updateStatus() {
-  const n = state.points.length;
-  const sel = state.selected >= 0 ? state.points[state.selected] : null;
-  document.getElementById("status").textContent = sel
-    ? `point ${state.selected + 1}/${n} · ${sel.type}`
-    : `${n} point${n === 1 ? "" : "s"}`;
+  const total = allPoints().length;
+  let text;
+  if (state.selected) {
+    const { path, i } = state.selected;
+    const n = state.paths.indexOf(path) + 1;
+    text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${path.points[i].type}`;
+  } else {
+    const s = state.paths.length;
+    text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
+  }
+  document.getElementById("status").textContent = text;
 
   document.querySelectorAll("#type-buttons button").forEach((b) => {
     b.classList.toggle("active", b.dataset.type === state.activeType);
   });
+}
+
+function updatePathControls() {
+  const tp = targetPath();
+  closedToggle.disabled = !tp;
+  closedToggle.checked = tp ? tp.closed : false;
 }
 
 function updateNotice() {
@@ -311,13 +329,13 @@ function updateNotice() {
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 
 /* --------------------------- History ------------------------------ */
-// Snapshot-based undo/redo of the document (points + closed state). View,
-// selection, and the active tool type are deliberately not tracked.
+// Snapshot-based undo/redo of the document (the paths). View, selection, the
+// active path, and the tool type are deliberately not tracked.
 
 let history = [];
 let histIndex = -1;
 
-const snapshot = () => JSON.stringify({ points: state.points, closed: state.closed });
+const snapshot = () => JSON.stringify(state.paths);
 
 // Record the current state as a new history entry (no-op if nothing changed).
 function commit() {
@@ -330,11 +348,10 @@ function commit() {
 }
 
 function restore(snap) {
-  const doc = JSON.parse(snap);
-  state.points = doc.points;
-  state.closed = doc.closed;
-  document.getElementById("closed-toggle").checked = state.closed;
-  state.selected = Math.min(state.selected, state.points.length - 1);
+  state.paths = JSON.parse(snap);
+  state.activePath = null; // stop drawing; refs would be stale anyway
+  state.selected = null;
+  state.dragging = null;
   render();
 }
 
@@ -371,17 +388,25 @@ canvas.addEventListener("pointerdown", (e) => {
 
   const world = screenToWorld(lastMouse.x, lastMouse.y);
   const hit = hitTest(world);
-  if (hit >= 0) {
+  if (hit) {
+    // Select and move an existing point; its path becomes active so drawing
+    // resumes on it. Adopt its type as the active type.
     state.selected = hit;
-    // Adopt the clicked point's type as the active type, so it carries into
-    // any points drawn next.
-    state.activeType = state.points[hit].type;
+    state.activePath = hit.path;
+    state.activeType = hit.path.points[hit.i].type;
     state.dragging = hit;
   } else {
-    // New points take the active (last-chosen) type.
-    state.points.push({ x: world.x, y: world.y, type: state.activeType });
-    state.selected = state.points.length - 1;
-    state.dragging = state.selected;
+    // Append to the active path, or start a new one.
+    let path = state.activePath;
+    if (!path) {
+      path = { points: [], closed: false };
+      state.paths.push(path);
+      state.activePath = path;
+    }
+    path.points.push({ x: world.x, y: world.y, type: state.activeType });
+    const i = path.points.length - 1;
+    state.selected = { path, i };
+    state.dragging = { path, i };
   }
   canvas.setPointerCapture(e.pointerId);
   refreshCursor();
@@ -397,10 +422,11 @@ canvas.addEventListener("pointermove", (e) => {
     render();
     return;
   }
-  if (state.dragging >= 0) {
+  if (state.dragging) {
     const world = screenToWorld(lastMouse.x, lastMouse.y);
-    state.points[state.dragging].x = world.x;
-    state.points[state.dragging].y = world.y;
+    const pt = state.dragging.path.points[state.dragging.i];
+    pt.x = world.x;
+    pt.y = world.y;
     render();
     return;
   }
@@ -410,8 +436,8 @@ canvas.addEventListener("pointermove", (e) => {
 canvas.addEventListener("pointerup", (e) => {
   if (isPanning) {
     isPanning = false;
-  } else if (state.dragging >= 0) {
-    state.dragging = -1;
+  } else if (state.dragging) {
+    state.dragging = null;
     commit(); // one history entry per add/move gesture
   }
   canvas.releasePointerCapture(e.pointerId);
@@ -449,7 +475,9 @@ window.addEventListener("keydown", (e) => {
   }
   if (mod) return; // leave other shortcuts (copy/paste/etc.) alone
 
-  if (e.key === " ") {
+  if (e.key === "Escape") {
+    stopDrawing();
+  } else if (e.key === " ") {
     if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
     e.preventDefault();
     spaceHeld = true;
@@ -471,17 +499,19 @@ window.addEventListener("keyup", (e) => {
 
 /* --------------------------- Commands ----------------------------- */
 
-// Keep the closed-loop state and its checkbox in sync.
-function setClosed(value) {
-  state.closed = value;
-  document.getElementById("closed-toggle").checked = value;
+// Stop appending to the active spline; the next empty click starts a new one.
+function stopDrawing() {
+  if (!state.activePath) return;
+  state.activePath = null;
+  refreshCursor();
+  render();
 }
 
 function setType(type) {
   // Becomes the type for future points, and retypes the selected point too.
   state.activeType = type;
-  if (state.selected >= 0) {
-    state.points[state.selected].type = type;
+  if (state.selected) {
+    state.selected.path.points[state.selected.i].type = type;
     render();
     commit();
   } else {
@@ -490,9 +520,14 @@ function setType(type) {
 }
 
 function deleteSelected() {
-  if (state.selected < 0) return;
-  state.points.splice(state.selected, 1);
-  state.selected = Math.min(state.selected, state.points.length - 1);
+  if (!state.selected) return;
+  const { path, i } = state.selected;
+  path.points.splice(i, 1);
+  if (path.points.length === 0) {
+    state.paths.splice(state.paths.indexOf(path), 1);
+    if (state.activePath === path) state.activePath = null;
+  }
+  state.selected = null;
   render();
   commit();
 }
@@ -504,16 +539,17 @@ function loadDemo() {
   const cy = h / 2;
   const r = Math.min(w, h) * 0.28;
   // a rounded 6-point loop to show off the smoothing
-  state.points = [];
+  const points = [];
   const n = 6;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     const rad = i % 2 === 0 ? r : r * 0.55;
-    state.points.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad, type: "g2" });
+    points.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad, type: "g2" });
   }
-  setClosed(true); // the demo is a closed loop
+  state.paths = [{ points, closed: true }];
+  state.activePath = null;
+  state.selected = null;
   state.activeType = "g2";
-  state.selected = -1;
   render();
   commit();
 }
@@ -531,8 +567,7 @@ function strandBounds(strands) {
   return pointBounds(pts);
 }
 
-function toSvgPath(strands) {
-  if (!strands.length) return "";
+function toSvgSubpath(strands, closed) {
   let d = `M ${fmt(strands[0].start.x)} ${fmt(strands[0].start.y)}`;
   for (const s of strands) {
     if (s.order === 3) {
@@ -541,22 +576,28 @@ function toSvgPath(strands) {
       d += ` L ${fmt(s.end.x)} ${fmt(s.end.y)}`;
     }
   }
-  if (state.closed) d += " Z";
-  return d;
+  return closed ? d + " Z" : d;
 }
 
 function exportSvg() {
-  const strands = solve();
-  const d = toSvgPath(strands);
-  if (!d) return;
+  const subpaths = [];
+  const all = [];
+  for (const path of state.paths) {
+    const { strands } = solvePath(path.points, path.closed);
+    if (!strands.length) continue;
+    subpaths.push(toSvgSubpath(strands, path.closed));
+    all.push(...strands);
+  }
+  if (!all.length) return;
+
   // Export tight to the content, independent of the current pan/zoom.
   const pad = 8;
-  const b = strandBounds(strands);
+  const b = strandBounds(all);
   const w = fmt(b.maxx - b.minx + pad * 2);
   const h = fmt(b.maxy - b.miny + pad * 2);
   const vb = `${fmt(b.minx - pad)} ${fmt(b.miny - pad)} ${w} ${h}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}">
-  <path d="${d}" fill="none" stroke="black" stroke-width="2"/>
+  <path d="${subpaths.join(" ")}" fill="none" stroke="black" stroke-width="2"/>
 </svg>
 `;
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -573,8 +614,10 @@ document.getElementById("type-buttons").addEventListener("click", (e) => {
   const t = e.target.closest("button");
   if (t) setType(t.dataset.type);
 });
-document.getElementById("closed-toggle").addEventListener("change", (e) => {
-  state.closed = e.target.checked;
+closedToggle.addEventListener("change", (e) => {
+  const tp = targetPath();
+  if (!tp) return;
+  tp.closed = e.target.checked;
   render();
   commit();
 });
@@ -584,9 +627,9 @@ document.getElementById("polygon-toggle").addEventListener("change", (e) => {
 });
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("clear-btn").addEventListener("click", () => {
-  state.points = [];
-  state.selected = -1;
-  setClosed(false); // start a fresh drawing as an open path
+  state.paths = [];
+  state.activePath = null;
+  state.selected = null;
   render();
   commit();
 });
