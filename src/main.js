@@ -1,4 +1,4 @@
-import { spiroToBezier } from "libspiro-js";
+import { spiroToBezier } from "spiro";
 import "./style.css";
 
 /* ------------------------------------------------------------------ *
@@ -10,7 +10,7 @@ import "./style.css";
  *
  * One path is "active": empty-canvas clicks append points to it. Escape
  * stops drawing, so the next empty click begins a fresh spline. Each path
- * is solved independently by libspiro-js into bezier "strands".
+ * is solved independently by spiro into bezier "strands".
  * ------------------------------------------------------------------ */
 
 const POINT_TYPES = ["corner", "g2", "g4"];
@@ -118,11 +118,13 @@ const targetPath = () => state.selected?.path || state.activePath || null;
 /* ----------------------------- Solve ------------------------------ */
 
 const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+// A strand is any of line (order 1), quadratic (2) or cubic (3); validate
+// whichever control points it carries.
 const strandOk = (s) =>
-  isFinitePt(s.start) && isFinitePt(s.end) && (s.order !== 3 || (isFinitePt(s.c1) && isFinitePt(s.c2)));
+  isFinitePt(s.start) && isFinitePt(s.end) && (!s.c1 || isFinitePt(s.c1)) && (!s.c2 || isFinitePt(s.c2));
 
 // Solve one path into bezier strands. { strands, error } — error is true when
-// libspiro can't converge (e.g. coincident points produce NaN control points).
+// spiro can't converge (e.g. coincident points produce NaN control points).
 function solvePath(points, closed) {
   if (points.length < 2) return { strands: [], error: false };
   const spiros = points.map((p) => ({ x: p.x, y: p.y, type: p.type }));
@@ -220,6 +222,8 @@ function drawCurve(strands) {
     ctx.moveTo(s.start.x, s.start.y);
     if (s.order === 3) {
       ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.end.x, s.end.y);
+    } else if (s.order === 2) {
+      ctx.quadraticCurveTo(s.c1.x, s.c1.y, s.end.x, s.end.y);
     } else {
       ctx.lineTo(s.end.x, s.end.y);
     }
@@ -248,8 +252,9 @@ function drawContinuationArrow(strands) {
   if (!strands.length) return;
   const last = strands[strands.length - 1];
   const tip = last.end;
-  // Outgoing tangent: the last bezier control -> endpoint (or the line's).
-  const from = last.order === 3 ? last.c2 : last.start;
+  // Outgoing tangent: the last control point -> endpoint (cubic c2, quad c1,
+  // or the line's start).
+  const from = last.c2 || last.c1 || last.start;
   let tx = tip.x - from.x;
   let ty = tip.y - from.y;
   const len = Math.hypot(tx, ty);
@@ -626,7 +631,8 @@ function strandBounds(strands) {
   const pts = [];
   for (const s of strands) {
     pts.push(s.start, s.end);
-    if (s.order === 3) pts.push(s.c1, s.c2);
+    if (s.c1) pts.push(s.c1);
+    if (s.c2) pts.push(s.c2);
   }
   return pointBounds(pts);
 }
@@ -636,6 +642,8 @@ function toSvgSubpath(strands, closed) {
   for (const s of strands) {
     if (s.order === 3) {
       d += ` C ${fmt(s.c1.x)} ${fmt(s.c1.y)}, ${fmt(s.c2.x)} ${fmt(s.c2.y)}, ${fmt(s.end.x)} ${fmt(s.end.y)}`;
+    } else if (s.order === 2) {
+      d += ` Q ${fmt(s.c1.x)} ${fmt(s.c1.y)}, ${fmt(s.end.x)} ${fmt(s.end.y)}`;
     } else {
       d += ` L ${fmt(s.end.x)} ${fmt(s.end.y)}`;
     }

@@ -2,8 +2,8 @@
 
 An interactive web editor for drawing **Spiro splines** — Raph Levien's
 curvature-continuous curves — in the browser. Built on
-[libspiro-js](https://github.com/be5invis/libspiro-js), the JavaScript port of
-[libspiro](https://github.com/fontforge/libspiro).
+[spiro](https://github.com/be5invis/spiro-js), a JavaScript/TypeScript port of
+Raph Levien's Spiro.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ Spiro assigns a continuity class to each control point:
 | G2     | Smooth, curvature-continuous                   |
 | G4     | Even smoother (higher-order continuity)        |
 
-At the ends of an **open** path, libspiro treats the endpoints as one-sided
+At the ends of an **open** path, spiro treats the endpoints as one-sided
 automatically. Toggle **Closed loop** to join the first and last points.
 
 ## How it works
@@ -54,6 +54,6 @@ copy to `spiroToBezier(points, isClosed)`, which returns a list of bezier
 
 ## License
 
-This project is licensed under the **GNU GPL v3 or later** (see [LICENSE](LICENSE)),
-because it links libspiro-js, which is GPL. Any distributed build is a combined
-GPL work — keep the source open when you share it.
+This project is licensed under the **MIT License** (see [LICENSE](LICENSE)). It
+builds on [spiro](https://github.com/be5invis/spiro-js), which is dual-licensed
+MIT / Apache-2.0; the underlying Spiro algorithm is the work of Raph Levien.
