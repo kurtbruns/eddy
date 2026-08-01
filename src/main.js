@@ -117,20 +117,34 @@ function hitTest(world) {
 // The path whose "Closed loop" state the checkbox reflects/controls.
 const targetPath = () => state.selected?.path || state.activePath || null;
 
-// While drawing `active`, decide what clicking the point `hit` would do:
-//  - "close"   → the active spline's own start point (joins it into a loop)
+// The active path's endpoint we're anchored at (drawing from), or null. Join and
+// close are only offered while anchored at an endpoint — a mid-path selection
+// isn't a drawing end, so clicking around it shouldn't join or close anything.
+function drawAnchor() {
+  const a = state.activePath;
+  const s = state.selected;
+  if (!a || !s || s.path !== a) return null;
+  const last = a.points.length - 1;
+  return s.i === 0 || s.i === last ? s : null;
+}
+
+// Decide what clicking the point `hit` would do, given the current anchor:
+//  - "close"   → the endpoint opposite the anchor (joins the active path into a loop)
 //  - "connect" → a free endpoint of another open spline (merges the two)
 //  - null      → not a valid join target (normal select/drag)
 // Only endpoints of open paths qualify; a closed loop has no free ends.
-function endpointRole(hit, active) {
-  if (!active) return null;
+function endpointRole(hit) {
+  const anchor = drawAnchor();
+  if (!anchor) return null;
+  const active = state.activePath;
   const { path, i } = hit;
   if (path.closed) return null;
   const isEndpoint = i === 0 || i === path.points.length - 1;
   if (!isEndpoint) return null;
   if (path === active) {
-    // Clicking our own start closes the loop; clicking our drawing end does nothing special.
-    return i === 0 && active.points.length >= 3 ? { kind: "close" } : null;
+    // The endpoint opposite the anchor closes the loop.
+    const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
+    return i === opposite && active.points.length >= 3 ? { kind: "close" } : null;
   }
   return { kind: "connect" };
 }
@@ -271,11 +285,18 @@ function drawPoints(path) {
 // tangent, hinting where the next point would extend it. Marks the active path.
 function drawContinuationArrow(strands) {
   if (!strands.length) return;
-  const last = strands[strands.length - 1];
-  const tip = last.end;
-  // Outgoing tangent: the last control point -> endpoint (cubic c2, quad c1,
-  // or the line's start).
-  const from = last.c2 || last.c1 || last.start;
+  // Anchor the arrow at whichever end we're drawing from, pointing outward
+  // along the curve's tangent there.
+  let tip, from;
+  if (state.drawEnd === "start") {
+    const first = strands[0];
+    tip = first.start;
+    from = first.c1 || first.end; // first control after the head, or the line's end
+  } else {
+    const last = strands[strands.length - 1];
+    tip = last.end;
+    from = last.c2 || last.c1 || last.start;
+  }
   let tx = tip.x - from.x;
   let ty = tip.y - from.y;
   const len = Math.hypot(tx, ty);
@@ -317,8 +338,11 @@ function drawContinuationArrow(strands) {
 function drawConnectPreview() {
   const hc = state.hoverConnect;
   const active = state.activePath;
-  const from = active.points[active.points.length - 1];
-  const to = hc.kind === "close" ? active.points[0] : hc.path.points[hc.i];
+  const anchor = drawAnchor();
+  if (!anchor) return;
+  const from = active.points[anchor.i];
+  const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
+  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
   const s = 1 / view.scale;
 
   ctx.strokeStyle = getVar("--accent");
@@ -410,6 +434,14 @@ function updatePathControls() {
   const tp = targetPath();
   closedToggle.disabled = !tp;
   closedToggle.checked = tp ? tp.closed : false;
+
+  // "Drawing from" is usable only for an open active spline with two+ points.
+  const a = state.activePath;
+  const usable = a && !a.closed && a.points.length >= 2;
+  document.querySelectorAll("#draw-end-buttons button").forEach((b) => {
+    b.disabled = !usable;
+    b.classList.toggle("active", usable && b.dataset.end === state.drawEnd);
+  });
 }
 
 function updateNotice() {
@@ -499,8 +531,8 @@ canvas.addEventListener("pointerdown", (e) => {
   const world = screenToWorld(lastMouse.x, lastMouse.y);
   const hit = hitTest(world);
 
-  // While drawing, clicking a valid free endpoint joins splines (or closes).
-  const role = hit && endpointRole(hit, state.activePath);
+  // While anchored at an endpoint, clicking a free endpoint joins splines (or closes).
+  const role = hit && endpointRole(hit);
   if (role) {
     canvas.setPointerCapture(e.pointerId);
     if (role.kind === "close") closeActive();
@@ -511,20 +543,36 @@ canvas.addEventListener("pointerdown", (e) => {
   if (hit) {
     // Select and move an existing point; its path becomes active so drawing
     // resumes on it. Adopt its type as the active type.
+    const prevActive = state.activePath;
     state.selected = hit;
     state.activePath = hit.path;
     state.activeType = hit.path.points[hit.i].type;
     state.dragging = hit;
+    // Clicking an endpoint switches the drawing end to it; clicking a mid-path
+    // point keeps the end we were drawing from (defaulting to the tail when we
+    // switch to a different path).
+    const last = hit.path.points.length - 1;
+    if (hit.i === last) state.drawEnd = "end";
+    else if (hit.i === 0) state.drawEnd = "start";
+    else if (hit.path !== prevActive) state.drawEnd = "end";
   } else {
-    // Append to the active path, or start a new one.
+    // Append to the active path (at the drawing end), or start a new one.
     let path = state.activePath;
     if (!path) {
       path = { points: [], closed: false };
       state.paths.push(path);
       state.activePath = path;
+      state.drawEnd = "end";
     }
-    path.points.push({ x: world.x, y: world.y, type: state.activeType });
-    const i = path.points.length - 1;
+    const pt = { x: world.x, y: world.y, type: state.activeType };
+    let i;
+    if (state.drawEnd === "start") {
+      path.points.unshift(pt);
+      i = 0;
+    } else {
+      path.points.push(pt);
+      i = path.points.length - 1;
+    }
     state.selected = { path, i };
     state.dragging = { path, i };
   }
@@ -551,11 +599,11 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
 
-  // While drawing, highlight a free endpoint the next click would join/close to.
+  // While anchored at an endpoint, highlight a target the next click would join/close to.
   let hover = null;
-  if (state.activePath) {
+  if (drawAnchor()) {
     const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
-    const role = hit && endpointRole(hit, state.activePath);
+    const role = hit && endpointRole(hit);
     if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
   }
   if (!sameHover(hover, state.hoverConnect)) {
@@ -639,24 +687,32 @@ window.addEventListener("keyup", (e) => {
 function stopDrawing() {
   if (!state.activePath && !state.selected) return;
   state.activePath = null;
+  state.drawEnd = "end";
   state.selected = null;
   state.hoverConnect = null;
   refreshCursor();
   render();
 }
 
-// Merge the clicked spline into the active one. The active spline's drawing end
-// (its last point) joins the clicked endpoint; the clicked spline's points are
-// appended, reversed if the far endpoint was clicked, so the join is seamless.
+// Merge the clicked spline into the active one at the drawing end. The other
+// spline's points are oriented so its clicked endpoint meets our anchor, then
+// spliced on; its far endpoint becomes the merged spline's new drawing end.
 function connectTo(hit) {
   const active = state.activePath;
   const other = hit.path;
-  const forward = hit.i === 0; // clicked the other spline's start
-  const tail = forward ? other.points.slice() : other.points.slice().reverse();
-  active.points = active.points.concat(tail);
+  const clickedHead = hit.i === 0;
+  if (state.drawEnd === "end") {
+    // Append after our tail; clicked endpoint must come first.
+    const seq = clickedHead ? other.points.slice() : other.points.slice().reverse();
+    active.points = active.points.concat(seq);
+    state.selected = { path: active, i: active.points.length - 1 };
+  } else {
+    // Prepend before our head; clicked endpoint must come last.
+    const seq = clickedHead ? other.points.slice().reverse() : other.points.slice();
+    active.points = seq.concat(active.points);
+    state.selected = { path: active, i: 0 };
+  }
   state.paths.splice(state.paths.indexOf(other), 1);
-  // Keep drawing from the merged spline's new far end.
-  state.selected = null;
   state.hoverConnect = null;
   refreshCursor();
   render();
@@ -667,11 +723,23 @@ function connectTo(hit) {
 function closeActive() {
   state.activePath.closed = true;
   state.activePath = null; // a loop has no free end to extend
+  state.drawEnd = "end";
   state.selected = null;
   state.hoverConnect = null;
   refreshCursor();
   render();
   commit();
+}
+
+// Switch which end of the active spline new points extend from, and anchor the
+// selection there (so join/close become available from that end).
+function setDrawEnd(end) {
+  const a = state.activePath;
+  if (!a || a.closed || a.points.length < 2) return;
+  state.drawEnd = end;
+  state.selected = { path: a, i: end === "start" ? 0 : a.points.length - 1 };
+  refreshCursor();
+  render();
 }
 
 function setType(type) {
@@ -795,10 +863,15 @@ document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
   render();
 });
+document.getElementById("draw-end-buttons").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b && !b.disabled) setDrawEnd(b.dataset.end);
+});
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("clear-btn").addEventListener("click", () => {
   state.paths = [];
   state.activePath = null;
+  state.drawEnd = "end";
   state.selected = null;
   render();
   commit();
