@@ -348,10 +348,24 @@ function commit() {
 }
 
 function restore(snap) {
+  // JSON.parse makes fresh path objects, so the activePath / selected refs
+  // would dangle. Remember their positions and re-bind them to the restored
+  // array — this keeps you drawing the same spline across an undo/redo.
+  const activeIdx = state.activePath ? state.paths.indexOf(state.activePath) : -1;
+  const selPathIdx = state.selected ? state.paths.indexOf(state.selected.path) : -1;
+  const selPointIdx = state.selected ? state.selected.i : -1;
+
   state.paths = JSON.parse(snap);
-  state.activePath = null; // stop drawing; refs would be stale anyway
-  state.selected = null;
   state.dragging = null;
+
+  state.activePath = activeIdx >= 0 && activeIdx < state.paths.length ? state.paths[activeIdx] : null;
+
+  const selPath = selPathIdx >= 0 && selPathIdx < state.paths.length ? state.paths[selPathIdx] : null;
+  state.selected =
+    selPath && selPointIdx >= 0 && selPointIdx < selPath.points.length
+      ? { path: selPath, i: selPointIdx }
+      : null;
+
   render();
 }
 
