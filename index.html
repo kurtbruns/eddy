@@ -24,9 +24,6 @@
         <section>
           <h2>Path</h2>
           <label class="check">
-            <input type="checkbox" id="closed-toggle" /> Closed loop
-          </label>
-          <label class="check">
             <input type="checkbox" id="polygon-toggle" /> Show control polygon
           </label>
           <label class="check">
@@ -52,6 +49,7 @@
           <ul>
             <li><b>Click</b> empty canvas to add a point</li>
             <li><b>Click</b> on the curve to insert a point</li>
+            <li><b>⌥-click</b> the curve to cut it — opens a loop, splits an open path in two</li>
             <li><b>Drag</b> a point to move it</li>
             <li><b>Click</b> a point to select it, then pick a type</li>
             <li><b>Esc</b> finishes a spline — next click starts a new one</li>

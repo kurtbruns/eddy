@@ -24,6 +24,10 @@ const PEN_CURSOR =
 // "+" cursor shown when a click would insert a point into the curve under it.
 const INSERT_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M12 5v14M5 12h14' stroke='%23fff' stroke-width='5' stroke-linecap='round'/><path d='M12 5v14M5 12h14' stroke='%23111' stroke-width='2.5' stroke-linecap='round'/></svg>\") 12 12, cell";
+// Scissors cursor shown when ⌥-click would cut the curve under it (open a loop
+// or split an open path). White under-stroke keeps it visible on any theme.
+const CUT_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g></svg>\") 12 12, crosshair";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -31,7 +35,6 @@ const noticeEl = document.getElementById("notice");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
-const closedToggle = document.getElementById("closed-toggle");
 const closeDefaultToggle = document.getElementById("close-default-toggle");
 const drawEndSwap = document.getElementById("draw-end-swap");
 const drawEndLabel = document.getElementById("draw-end-label");
@@ -52,6 +55,7 @@ const state = {
   closeByDefault: true, // clicking the opposite endpoint closes; ⌥ draws from it instead
   dragging: null, // { path, i } being dragged, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
+  hoverCut: null, // { path, seg } the segment a ⌥-click would cut out
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
 
@@ -124,9 +128,6 @@ function hitTest(world) {
   }
   return null;
 }
-
-// The path whose "Closed loop" state the checkbox reflects/controls.
-const targetPath = () => state.selected?.path || state.activePath || null;
 
 // The active path's endpoint we're anchored at (drawing from), or null. Join and
 // close are only offered while anchored at an endpoint — a mid-path selection
@@ -248,7 +249,8 @@ function projToSeg(p, a, b) {
 }
 
 // The closest point on any curve to a screen position, if within threshold.
-// Returns { path, index, world } — where a click would insert a control point.
+// Returns { path, seg, index, world } — where a click would insert a control
+// point (`index`) or ⌥-click would cut (the segment leaving control point `seg`).
 function curveHit(screen) {
   let best = null;
   for (const path of state.paths) {
@@ -259,7 +261,7 @@ function curveHit(screen) {
         const bs = worldToScreen(b.x, b.y);
         const { d, t } = projToSeg(screen, as, bs);
         if (d <= INSERT_THRESHOLD && (!best || d < best.d)) {
-          best = { d, path, index: s.seg + 1, world: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } };
+          best = { d, path, seg: s.seg, index: s.seg + 1, world: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } };
         }
       }
     }
@@ -286,9 +288,12 @@ function render() {
     anyError = anyError || error;
     if (state.showPolygon) drawPolygon(path);
     drawCurve(strands);
-    drawPoints(path);
     if (path === state.activePath && !path.closed) activeStrands = strands;
   }
+  // A ⌥-hover over a curve previews the segment a click would cut. Drawn above
+  // the curves but before the points, so control points always stay on top.
+  if (state.hoverCut) drawCutPreview();
+  for (const path of state.paths) drawPoints(path);
   // Preview a pending join/close, else show where the active spline continues.
   if (state.activePath && state.hoverConnect) drawConnectPreview(activeStrands);
   else if (activeStrands) drawContinuationArrow(activeStrands);
@@ -466,6 +471,29 @@ function drawConnectPreview(strands) {
   ctx.stroke();
 }
 
+// Preview the cut a ⌥-click would make by highlighting the whole segment that
+// would be removed — the curve piece between points[seg] and points[seg+1]. A
+// cut deletes that entire edge, so we light up the edge, not a single spot.
+// The segment is every solved strand tagged with this `seg` (spiro subdivides
+// one segment into several strands).
+function drawCutPreview() {
+  const { path, seg } = state.hoverCut;
+  const { strands } = solvePath(path.points, path.closed);
+  ctx.strokeStyle = getVar("--accent");
+  ctx.lineWidth = 4 / view.scale;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const s of strands) {
+    if (s.seg !== seg) continue;
+    ctx.moveTo(s.start.x, s.start.y);
+    if (s.order === 3) ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.end.x, s.end.y);
+    else if (s.order === 2) ctx.quadraticCurveTo(s.c1.x, s.c1.y, s.end.x, s.end.y);
+    else ctx.lineTo(s.end.x, s.end.y);
+  }
+  ctx.stroke();
+  ctx.lineCap = "butt";
+}
+
 /* ------------------------------ View ------------------------------ */
 
 // Zoom about a screen point, keeping the world point under it fixed.
@@ -511,14 +539,15 @@ function cursorFor(screen) {
   if (state.dragging) return "grabbing";
   if (state.hoverConnect) return "pointer"; // click to join/close
   if (hitTest(screenToWorld(screen.x, screen.y))) return "grab"; // a point wins
-  if (curveHit(screen)) return "insert"; // over the curve → insert
+  if (curveHit(screen)) return altHeld ? "cut" : "insert"; // over the curve: ⌥ cuts, else insert
   return "pen";
 }
 function refreshCursor() {
   const name = cursorFor(lastMouse);
   if (name === currentCursor) return;
   currentCursor = name;
-  canvas.style.cursor = name === "pen" ? PEN_CURSOR : name === "insert" ? INSERT_CURSOR : name;
+  canvas.style.cursor =
+    name === "pen" ? PEN_CURSOR : name === "insert" ? INSERT_CURSOR : name === "cut" ? CUT_CURSOR : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
@@ -542,10 +571,6 @@ function updateStatus() {
 }
 
 function updatePathControls() {
-  const tp = targetPath();
-  closedToggle.disabled = !tp;
-  closedToggle.checked = tp ? tp.closed : false;
-
   // "Drawing from" is usable only for an open active spline with two+ points.
   const a = state.activePath;
   const usable = a && !a.closed && a.points.length >= 2;
@@ -724,6 +749,13 @@ canvas.addEventListener("pointerdown", (e) => {
     }
   } else {
     const insert = curveHit(lastMouse);
+    if (insert && altHeld) {
+      // ⌥-click the curve to cut it there: open a closed loop into one path, or
+      // split an open path into two at the segment under the cursor.
+      canvas.setPointerCapture(e.pointerId);
+      cutAt(insert.path, insert.seg);
+      return;
+    }
     if (insert) {
       // Insert a point into the curve under the cursor (open or closed path).
       insert.path.points.splice(insert.index, 0, { x: insert.world.x, y: insert.world.y, type: state.activeType });
@@ -778,6 +810,7 @@ canvas.addEventListener("pointermove", (e) => {
   }
 
   updateHoverConnect();
+  updateHoverCut();
   refreshCursor();
 });
 
@@ -795,6 +828,23 @@ function updateHoverConnect() {
   }
   if (!sameHover(hover, state.hoverConnect)) {
     state.hoverConnect = hover;
+    render();
+  }
+}
+
+const sameCut = (a, b) =>
+  (!a && !b) || (a && b && a.path === b.path && a.seg === b.seg);
+
+// Recompute which segment a ⌥-click would cut out. Only offered while ⌥ is held
+// and the cursor is over a curve (not a point), so it also runs on ⌥ changes.
+function updateHoverCut() {
+  let cut = null;
+  if (altHeld && !state.dragging && !hitTest(screenToWorld(lastMouse.x, lastMouse.y))) {
+    const c = curveHit(lastMouse);
+    if (c) cut = { path: c.path, seg: c.seg };
+  }
+  if (!sameCut(cut, state.hoverCut)) {
+    state.hoverCut = cut;
     render();
   }
 }
@@ -831,6 +881,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Alt") {
     altHeld = true;
     updateHoverConnect(); // re-preview close ⇄ switch under the cursor
+    updateHoverCut(); // ⌥ down over a curve → preview the cut
     refreshCursor();
     return;
   }
@@ -869,6 +920,7 @@ window.addEventListener("keyup", (e) => {
   } else if (e.key === "Alt") {
     altHeld = false;
     updateHoverConnect();
+    updateHoverCut(); // ⌥ up → drop the cut preview
     refreshCursor();
   }
 });
@@ -879,6 +931,7 @@ window.addEventListener("blur", () => {
     spaceHeld = false;
     altHeld = false;
     updateHoverConnect();
+    updateHoverCut();
     refreshCursor();
   }
 });
@@ -893,6 +946,7 @@ function stopDrawing() {
   state.drawEnd = "end";
   state.selected = null;
   state.hoverConnect = null;
+  state.hoverCut = null;
   refreshCursor();
   render();
 }
@@ -929,6 +983,41 @@ function closeActive() {
   state.drawEnd = "end";
   state.selected = null;
   state.hoverConnect = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Cut the curve at the segment leaving control point `seg` (the edge between
+// points[seg] and points[seg+1], wrapping on a closed loop). Removing one edge
+// from a closed loop (a cycle) leaves a single open path; removing an interior
+// edge from an open path (a chain) splits it into two. Same operation, and the
+// path's topology decides the outcome.
+function cutAt(path, seg) {
+  const pts = path.points;
+  const n = pts.length;
+  if (path.closed) {
+    if (n < 3) return; // not a real loop; nothing to open
+    // Rotate so the point after the cut becomes the new start, then drop closure.
+    // Cutting the wrap edge (seg === n-1) rotates by 0 — just opens in place.
+    const cut = (seg + 1) % n;
+    path.points = pts.slice(cut).concat(pts.slice(0, cut));
+    path.closed = false;
+    // Reopened — make it the active spline so drawing can continue from the tail.
+    state.activePath = path;
+    state.drawEnd = "end";
+    state.selected = { path, i: path.points.length - 1 };
+  } else {
+    // Split into two open paths at the edge; both halves keep at least one point.
+    const a = { points: pts.slice(0, seg + 1), closed: false };
+    const b = { points: pts.slice(seg + 1), closed: false };
+    state.paths.splice(state.paths.indexOf(path), 1, a, b);
+    state.activePath = null; // a plain cut — not extending either half
+    state.selected = null;
+  }
+  state.dragging = null;
+  state.hoverConnect = null;
+  state.hoverCut = null;
   refreshCursor();
   render();
   commit();
@@ -1060,17 +1149,6 @@ function exportSvg() {
 document.getElementById("type-buttons").addEventListener("click", (e) => {
   const t = e.target.closest("button");
   if (t) setType(t.dataset.type);
-});
-closedToggle.addEventListener("change", (e) => {
-  const tp = targetPath();
-  if (!tp) return;
-  tp.closed = e.target.checked;
-  if (tp.closed && tp === state.activePath) {
-    state.activePath = null; // a loop has no free end to keep drawing from
-    state.drawEnd = "end";
-  }
-  render();
-  commit();
 });
 document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
