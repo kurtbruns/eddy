@@ -88,7 +88,7 @@ new ResizeObserver(() => {
   if (changed && !didInit && canvas.clientWidth > 0) {
     didInit = true;
     if (wantDemo) loadDemo();
-    else commit(); // seed an (empty) history baseline
+    else restoreSaved(); // reload the auto-saved drawing, or seed an empty baseline
   }
 }).observe(canvas);
 
@@ -545,6 +545,56 @@ function updateNotice() {
 // reads its colours from CSS variables) picks up the new theme immediately.
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 
+/* ------------------------- Persistence ---------------------------- */
+// Silently auto-save the current drawing to localStorage so it survives a
+// reload. Only the document (state.paths) is stored — the same JSON payload the
+// history system snapshots. View, selection, and tool state are transient.
+
+const STORAGE_KEY = "spline-experiment:drawing";
+
+// Persist a JSON snapshot of the paths. Guarded because localStorage can be
+// unavailable (private mode) or throw on quota; a failed save must never
+// break editing.
+function persist(snap) {
+  try {
+    localStorage.setItem(STORAGE_KEY, snap);
+  } catch {
+    /* storage unavailable or full — carry on without saving */
+  }
+}
+
+// The saved paths, or null if nothing valid is stored. Any parse error or
+// unexpected shape is treated as "no save" rather than crashing startup.
+function loadSaved() {
+  let raw;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const paths = JSON.parse(raw);
+    return Array.isArray(paths) ? paths : null;
+  } catch {
+    return null;
+  }
+}
+
+// First-load entry point (non-demo): restore the auto-saved drawing if there is
+// one, otherwise seed an empty history baseline. Either way commit() runs, which
+// establishes history[0] and re-saves (a no-op write for the restored case).
+function restoreSaved() {
+  const saved = loadSaved();
+  if (saved && saved.length) {
+    state.paths = saved;
+    state.activePath = null;
+    state.selected = null;
+    render();
+  }
+  commit();
+}
+
 /* --------------------------- History ------------------------------ */
 // Snapshot-based undo/redo of the document (the paths). View, selection, the
 // active path, and the tool type are deliberately not tracked.
@@ -562,6 +612,7 @@ function commit() {
   history.push(snap);
   histIndex = history.length - 1;
   updateHistoryButtons();
+  persist(snap); // auto-save on every committed edit
 }
 
 function restore(snap) {
