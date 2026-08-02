@@ -18,6 +18,7 @@
   --g2: #7bd88f;
   --g4: #6ea8fe;
   --error: #e5484d;
+  --warn: #e6b45a;
   --btn-hover: #383843;
   --btn-active-bg: #34405a;
   --btn-active-fg: #ffffff;
@@ -43,6 +44,7 @@
     --g2: #1f9d4d;
     --g4: #2f6fed;
     --error: #d3373c;
+    --warn: #b5760a;
     --btn-hover: #e4e4ec;
     --btn-active-bg: #d7e5ff;
     --btn-active-fg: #1a49c9;
@@ -111,18 +113,103 @@ button:disabled:hover { background: var(--panel-2); }
 .btn-row button { flex: 1; }
 .btn-col { display: flex; flex-direction: column; gap: 8px; }
 
+/* Point-type segmented control: three exclusive cells, each stacking a
+   through-the-dot glyph, a short name, and a neutral keystroke chip. */
+.type-seg { display: flex; gap: 6px; }
+.type-seg button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 2px 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--muted);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.type-seg button:not(.active):hover { background: var(--btn-hover); }
+/* The selected cell gets a single, consistent accent tint + outline (the knot's
+   own colour still shows in its glyph). */
+.type-seg button.active {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+}
+
+.type-glyph {
+  width: 30px;
+  height: 22px;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.type-glyph path { stroke: currentColor; }
+.type-glyph .type-knot { fill: currentColor; stroke: none; }
+.type-seg button[data-type="corner"] .type-glyph { color: var(--corner); }
+.type-seg button[data-type="g2"] .type-glyph { color: var(--g2); }
+.type-seg button[data-type="g4"] .type-glyph { color: var(--g4); }
+
+.type-name { font-size: 12px; }
+
+/* Neutral keystroke chip — deliberately not tinted the knot colour, so it reads
+   as "a key you can press", distinct from the type's own colour. Its own
+   background keeps it legible on both plain and active segments. */
+.type-key {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.45;
+  min-width: 8px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+
+/* Reserve two lines so swapping between descriptions of different length
+   doesn't shift the controls below. */
+.type-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 10px 0 0; min-height: 33px; }
+
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
 .check input { accent-color: var(--accent); }
 
 .field { margin-top: 12px; }
 .field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 
-.draw-end-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#draw-end-label { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-#draw-end-swap { padding: 5px 12px; font-size: 15px; line-height: 1; }
-
-.help ul { margin: 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.help ul { margin: 8px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .help b { color: var(--text); font-weight: 600; }
+
+/* Collapsible "How to use" — summary reads like a section heading, with a
+   chevron that rotates open. */
+.help-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  cursor: pointer;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+}
+.help-details summary::-webkit-details-marker { display: none; }
+.help-details summary:hover { color: var(--text); }
+.help-details summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.help-details[open] summary::after { transform: rotate(45deg); }
 
 footer {
   margin-top: auto;
@@ -204,4 +291,10 @@ footer .lic { font-variant: small-caps; }
   color: #fff;
   background: var(--error);
   border-color: var(--error);
+}
+/* Soft amber warning — legible but calm, not an alarming solid fill. */
+.notice.warn {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
 }
