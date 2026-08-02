@@ -601,9 +601,10 @@ function updateStatus() {
 
   // Context line makes the dual role explicit: is a pick setting the default for
   // new points, or retyping the selected one?
-  document.getElementById("type-context").textContent = state.selected
-    ? `Editing point ${state.selected.i + 1}; changing type retypes it.`
-    : "Sets the type for new points.";
+  document.getElementById("type-context").textContent =
+    state.selected && !state.selected.viaDraw
+      ? `Editing point ${state.selected.i + 1}; changing type retypes it.`
+      : "Sets the type for new points.";
   // Plain-language description of the active type (unless hovering a segment).
   if (!hoverType) {
     document.getElementById("type-desc").textContent = TYPE_DESC[state.activeType] ?? "";
@@ -827,7 +828,10 @@ canvas.addEventListener("pointerdown", (e) => {
         path.points.push(pt);
         i = path.points.length - 1;
       }
-      state.selected = { path, i };
+      // viaDraw marks this as the point we just placed, not a point clicked to
+      // edit. While drawing, changing the type sets the tool for the *next*
+      // point rather than retyping the one we just dropped.
+      state.selected = { path, i, viaDraw: true };
       state.dragging = { path, i };
     }
   }
@@ -1082,9 +1086,12 @@ function setDrawEnd(end) {
 }
 
 function setType(type) {
-  // Becomes the type for future points, and retypes the selected point too.
+  // Always becomes the type for future points. It also retypes the selected
+  // point — but only when that's an edit selection (a point clicked to edit),
+  // not the point we just placed while drawing. During drawing, picking a type
+  // sets the tool for the next point without rewriting the one already dropped.
   state.activeType = type;
-  if (state.selected) {
+  if (state.selected && !state.selected.viaDraw) {
     state.selected.path.points[state.selected.i].type = type;
     render();
     commit();
