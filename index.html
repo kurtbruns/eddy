@@ -13,12 +13,34 @@
 
         <section>
           <h2>Point type</h2>
-          <p class="hint">Used for new points; also retypes the selected one.</p>
-          <div class="btn-row" id="type-buttons">
-            <button data-type="corner" title="G0 — sharp corner">Corner</button>
-            <button data-type="g2" title="G2 — smooth, curvature continuous">G2</button>
-            <button data-type="g4" title="G4 — very smooth">G4</button>
+          <p class="hint" id="type-context">Sets the type for new points.</p>
+          <div class="type-seg" id="type-buttons">
+            <button data-type="corner" title="G0 — sharp corner (press 1)">
+              <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
+                <path d="M4,16 L15,8 L26,16" />
+                <circle class="type-knot" cx="15" cy="8" r="2.4" />
+              </svg>
+              <span class="type-name">Corner</span>
+              <kbd class="type-key">1</kbd>
+            </button>
+            <button data-type="g2" title="G2 — curvature-continuous, local (press 2)">
+              <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
+                <path d="M4,15 Q15,7 26,15" />
+                <circle class="type-knot" cx="15" cy="11" r="2.4" />
+              </svg>
+              <span class="type-name">Smooth</span>
+              <kbd class="type-key">2</kbd>
+            </button>
+            <button data-type="g4" title="G4 — higher-order continuity, flowing (press 3)">
+              <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
+                <path d="M4,17 C10,4 20,18 26,7" />
+                <circle class="type-knot" cx="15" cy="11" r="2.4" />
+              </svg>
+              <span class="type-name">Flowing</span>
+              <kbd class="type-key">3</kbd>
+            </button>
           </div>
+          <p class="type-desc" id="type-desc"></p>
         </section>
 
         <section>
@@ -39,26 +61,28 @@
           <h2>Document</h2>
           <div class="btn-col">
             <button id="clear-btn">Clear all</button>
-            <button id="demo-btn">Load demo</button>
             <button id="export-btn" class="primary">Export SVG</button>
           </div>
         </section>
 
         <section class="help">
-          <h2>How to use</h2>
-          <ul>
+          <details class="help-details">
+            <summary>How to use</summary>
+            <ul>
             <li><b>Click</b> empty canvas to add a point</li>
             <li><b>Click</b> on the curve to insert a point</li>
-            <li><b>⌥-click</b> the curve to cut it — opens a loop, splits an open path in two</li>
+            <li><b>⌥-click</b> the curve to cut it: opens a loop, or splits an open path in two</li>
             <li><b>Drag</b> a point to move it</li>
             <li><b>Click</b> a point to select it, then pick a type</li>
-            <li><b>Esc</b> finishes a spline — next click starts a new one</li>
+            <li>Press <b>1 / 2 / 3</b> to set Corner / Smooth transition / Flowing</li>
+            <li><b>Esc</b> finishes a spline; next click starts a new one</li>
             <li>Click an <b>endpoint</b> to draw from that end</li>
             <li>While drawing, click another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> (⌥-click to draw from it instead)</li>
             <li><b>Backspace</b> deletes the selected point</li>
             <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom</li>
             <li><b>Space-drag</b> or middle-drag to pan</li>
-          </ul>
+            </ul>
+          </details>
         </section>
 
         <footer>

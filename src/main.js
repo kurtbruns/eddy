@@ -14,6 +14,12 @@ import "./style.css";
  * ------------------------------------------------------------------ */
 
 const POINT_TYPES = ["corner", "g2", "g4"];
+const TYPE_LABEL = { corner: "Corner", g2: "Smooth transition", g4: "Flowing" };
+const TYPE_DESC = {
+  corner: "Sharp corner: the path breaks direction here.",
+  g2: "Smooth (G2): curvature matches locally; good next to a corner.",
+  g4: "Flowing (G4): the curve carries straight through the point.",
+};
 // Colour for a knot type, read live from CSS so it tracks the active theme.
 const typeColor = (type) => getVar(`--${type}`) || getVar("--point");
 const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
@@ -56,7 +62,7 @@ const state = {
   dragging: null, // { path, i } being dragged, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
   hoverCut: null, // { path, seg } the segment a ⌥-click would cut out
-  notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
+  notice: null, // { text, kind: "hint" | "warn" | "error" } shown in the canvas corner
 };
 
 // Transient input flags (not part of the document / not undoable).
@@ -64,6 +70,7 @@ let isPanning = false;
 let panStart = null;
 let spaceHeld = false;
 let altHeld = false; // ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint
+let hoverType = null; // point-type segment currently hovered, for its description preview
 let lastMouse = { x: 0, y: 0 };
 
 /* ------------------------------ Setup ----------------------------- */
@@ -281,27 +288,36 @@ function render() {
 
   drawGrid();
 
+  const solved = state.paths.map((path) => ({ path, ...solvePath(path.points, path.closed) }));
   let anyError = false;
   let activeStrands = null;
-  for (const path of state.paths) {
-    const { strands, error } = solvePath(path.points, path.closed);
+
+  // Curves and polygons first, so the control points sit on top of them.
+  for (const { path, strands, error } of solved) {
     anyError = anyError || error;
-    if (state.showPolygon) drawPolygon(path);
+    // Surface a failing path's control polygon even if the toggle is off, so
+    // it's clear which points to move apart.
+    if (state.showPolygon || error) drawPolygon(path);
     drawCurve(strands);
     if (path === state.activePath && !path.closed) activeStrands = strands;
   }
-  // A ⌥-hover over a curve previews the segment a click would cut. Drawn above
-  // the curves but before the points, so control points always stay on top.
+
+  // Beneath the points: the segment a ⌥-hover would cut, and the connector a
+  // pending join/close would draw. Both sit above the curves but under the dots
+  // so control points always stay legible on top.
   if (state.hoverCut) drawCutPreview();
-  for (const path of state.paths) drawPoints(path);
-  // Preview a pending join/close, else show where the active spline continues.
-  if (state.activePath && state.hoverConnect) drawConnectPreview(activeStrands);
+  if (state.activePath && state.hoverConnect) drawConnectLine();
+
+  for (const { path } of solved) drawPoints(path);
+
+  // Rings/arrows annotate on top of the points.
+  if (state.activePath && state.hoverConnect) drawConnectMarkers(activeStrands);
   else if (activeStrands) drawContinuationArrow(activeStrands);
 
   // Aggregate notice across all paths.
   if (allPoints().length === 0) state.notice = null;
   else if (anyError)
-    state.notice = { text: "Couldn't solve a spline — try moving its points apart.", kind: "error" };
+    state.notice = { text: "Couldn't solve a spline. Try moving its points apart.", kind: "warn" };
   else if (state.activePath) state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
   else state.notice = null;
 
@@ -433,12 +449,33 @@ function drawEndArrow(strands, end, colorVar) {
 
 // The active spline's continuation arrow, at whichever end we're drawing from.
 function drawContinuationArrow(strands) {
-  drawEndArrow(strands, state.drawEnd, "--line");
+  drawEndArrow(strands, state.drawEnd, "--point");
 }
 
-// Preview the join a click would make: a connector from the active spline's
-// drawing end to the target endpoint, with a ring marking the target.
-function drawConnectPreview(strands) {
+// The connector a click would draw — from the active spline's drawing end to
+// the target endpoint. Drawn beneath the control points. A "switch" (moving the
+// pen to the opposite end) draws no connector, only markers.
+function drawConnectLine() {
+  const hc = state.hoverConnect;
+  if (hc.kind === "switch") return;
+  const active = state.activePath;
+  const anchor = drawAnchor();
+  if (!anchor) return;
+  const s = 1 / view.scale;
+  const from = active.points[anchor.i];
+  const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
+  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
+  ctx.strokeStyle = getVar("--accent");
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+}
+
+// Ring marking the endpoint a pending join/close targets — or, for a "switch",
+// a ring plus the continuation arrow at the opposite end. Drawn over the points.
+function drawConnectMarkers(strands) {
   const hc = state.hoverConnect;
   const active = state.activePath;
   const anchor = drawAnchor();
@@ -448,8 +485,6 @@ function drawConnectPreview(strands) {
   ctx.fillStyle = getVar("--accent");
   ctx.lineWidth = 1.5 * s;
 
-  // A "switch" isn't a join — ring the endpoint and show its continuation
-  // arrow, previewing that the pen would move to drawing from that end.
   if (hc.kind === "switch") {
     const at = active.points[hc.i];
     ctx.beginPath();
@@ -459,13 +494,8 @@ function drawConnectPreview(strands) {
     return;
   }
 
-  const from = active.points[anchor.i];
   const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
   const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.lineTo(to.x, to.y);
-  ctx.stroke();
   ctx.beginPath();
   ctx.arc(to.x, to.y, 7 * s, 0, Math.PI * 2);
   ctx.stroke();
@@ -558,7 +588,7 @@ function updateStatus() {
   if (state.selected) {
     const { path, i } = state.selected;
     const n = state.paths.indexOf(path) + 1;
-    text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${path.points[i].type}`;
+    text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
   } else {
     const s = state.paths.length;
     text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
@@ -568,6 +598,16 @@ function updateStatus() {
   document.querySelectorAll("#type-buttons button").forEach((b) => {
     b.classList.toggle("active", b.dataset.type === state.activeType);
   });
+
+  // Context line makes the dual role explicit: is a pick setting the default for
+  // new points, or retyping the selected one?
+  document.getElementById("type-context").textContent = state.selected
+    ? `Editing point ${state.selected.i + 1}; changing type retypes it.`
+    : "Sets the type for new points.";
+  // Plain-language description of the active type (unless hovering a segment).
+  if (!hoverType) {
+    document.getElementById("type-desc").textContent = TYPE_DESC[state.activeType] ?? "";
+  }
 }
 
 function updatePathControls() {
@@ -584,6 +624,7 @@ function updateNotice() {
   if (!n) return;
   noticeEl.textContent = n.text;
   noticeEl.classList.toggle("error", n.kind === "error");
+  noticeEl.classList.toggle("warn", n.kind === "warn");
 }
 
 // Re-render when the OS switches between light and dark so the canvas (which
@@ -1146,9 +1187,23 @@ function exportSvg() {
 
 /* --------------------------- Wire up UI --------------------------- */
 
-document.getElementById("type-buttons").addEventListener("click", (e) => {
+const typeButtons = document.getElementById("type-buttons");
+const typeDescEl = document.getElementById("type-desc");
+typeButtons.addEventListener("click", (e) => {
   const t = e.target.closest("button");
   if (t) setType(t.dataset.type);
+});
+// Hovering a segment previews that type's description without committing;
+// leaving the control restores the active type's description.
+typeButtons.addEventListener("pointerover", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  hoverType = t.dataset.type;
+  typeDescEl.textContent = TYPE_DESC[hoverType] ?? "";
+});
+typeButtons.addEventListener("pointerleave", () => {
+  hoverType = null;
+  typeDescEl.textContent = TYPE_DESC[state.activeType] ?? "";
 });
 document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
@@ -1169,7 +1224,6 @@ document.getElementById("clear-btn").addEventListener("click", () => {
   render();
   commit();
 });
-document.getElementById("demo-btn").addEventListener("click", loadDemo);
 document.getElementById("export-btn").addEventListener("click", exportSvg);
 
 undoBtn.addEventListener("click", undo);
