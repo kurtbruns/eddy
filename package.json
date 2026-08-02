@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "dev:demo": "vite --mode demo --port 5174",
+    "dev:demo": "vite --mode demo",
     "build": "vite build",
     "preview": "vite preview"
   },
