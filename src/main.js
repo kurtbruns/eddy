@@ -32,6 +32,9 @@ const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
 const closedToggle = document.getElementById("closed-toggle");
+const closeDefaultToggle = document.getElementById("close-default-toggle");
+const drawEndSwap = document.getElementById("draw-end-swap");
+const drawEndLabel = document.getElementById("draw-end-label");
 const zoomLabel = document.getElementById("zoom-reset");
 const emptyHintEl = document.getElementById("empty-hint");
 
@@ -46,8 +49,9 @@ const state = {
   selected: null, // { path, i } — the selected point
   activeType: "g2", // knot type given to newly drawn points
   showPolygon: false,
+  closeByDefault: true, // clicking the opposite endpoint closes; ⌥ draws from it instead
   dragging: null, // { path, i } being dragged, or null
-  hoverConnect: null, // { path, i, kind } endpoint a click would join/close to
+  hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
   notice: null, // { text, kind: "hint" | "error" } shown in the canvas corner
 };
 
@@ -55,6 +59,7 @@ const state = {
 let isPanning = false;
 let panStart = null;
 let spaceHeld = false;
+let altHeld = false; // ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint
 let lastMouse = { x: 0, y: 0 };
 
 /* ------------------------------ Setup ----------------------------- */
@@ -135,10 +140,12 @@ function drawAnchor() {
 }
 
 // Decide what clicking the point `hit` would do, given the current anchor:
-//  - "close"   → the endpoint opposite the anchor (joins the active path into a loop)
+//  - "close"   → the endpoint opposite the anchor, joining the active path into a loop
+//  - "switch"  → the endpoint opposite the anchor, but draw from it instead of closing
 //  - "connect" → a free endpoint of another open spline (merges the two)
-//  - null      → not a valid join target (normal select/drag)
-// Only endpoints of open paths qualify; a closed loop has no free ends.
+//  - null      → not a valid target (normal select/drag)
+// Only endpoints of open paths qualify; a closed loop has no free ends. On the
+// opposite endpoint, "Close path by default" and ⌥ pick between close and switch.
 function endpointRole(hit) {
   const anchor = drawAnchor();
   if (!anchor) return null;
@@ -148,9 +155,9 @@ function endpointRole(hit) {
   const isEndpoint = i === 0 || i === path.points.length - 1;
   if (!isEndpoint) return null;
   if (path === active) {
-    // The endpoint opposite the anchor closes the loop.
     const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
-    return i === opposite && active.points.length >= 3 ? { kind: "close" } : null;
+    if (i !== opposite || active.points.length < 3) return null;
+    return { kind: state.closeByDefault !== altHeld ? "close" : "switch" };
   }
   return { kind: "connect" };
 }
@@ -283,7 +290,7 @@ function render() {
     if (path === state.activePath && !path.closed) activeStrands = strands;
   }
   // Preview a pending join/close, else show where the active spline continues.
-  if (state.activePath && state.hoverConnect) drawConnectPreview();
+  if (state.activePath && state.hoverConnect) drawConnectPreview(activeStrands);
   else if (activeStrands) drawContinuationArrow(activeStrands);
 
   // Aggregate notice across all paths.
@@ -368,14 +375,12 @@ function drawPoints(path) {
   });
 }
 
-// A small arrow off the active spline's endpoint, along the curve's outgoing
-// tangent, hinting where the next point would extend it. Marks the active path.
-function drawContinuationArrow(strands) {
+// A small arrow off one end of the active spline, along the curve's outgoing
+// tangent there, hinting where the next point would extend it.
+function drawEndArrow(strands, end, colorVar) {
   if (!strands.length) return;
-  // Anchor the arrow at whichever end we're drawing from, pointing outward
-  // along the curve's tangent there.
   let tip, from;
-  if (state.drawEnd === "start") {
+  if (end === "start") {
     const first = strands[0];
     tip = first.start;
     from = first.c1 || first.end; // first control after the head, or the line's end
@@ -403,8 +408,9 @@ function drawContinuationArrow(strands) {
   const bx = tip.x + tx * (gap + shaft); // base of the arrowhead
   const by = tip.y + ty * (gap + shaft);
 
-  ctx.strokeStyle = getVar("--line");
-  ctx.fillStyle = getVar("--line");
+  const col = getVar(colorVar);
+  ctx.strokeStyle = col;
+  ctx.fillStyle = col;
   ctx.lineWidth = 1.5 * s;
   ctx.lineCap = "round";
   ctx.beginPath();
@@ -420,21 +426,37 @@ function drawContinuationArrow(strands) {
   ctx.lineCap = "butt";
 }
 
+// The active spline's continuation arrow, at whichever end we're drawing from.
+function drawContinuationArrow(strands) {
+  drawEndArrow(strands, state.drawEnd, "--line");
+}
+
 // Preview the join a click would make: a connector from the active spline's
 // drawing end to the target endpoint, with a ring marking the target.
-function drawConnectPreview() {
+function drawConnectPreview(strands) {
   const hc = state.hoverConnect;
   const active = state.activePath;
   const anchor = drawAnchor();
   if (!anchor) return;
-  const from = active.points[anchor.i];
-  const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
-  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
   const s = 1 / view.scale;
-
   ctx.strokeStyle = getVar("--accent");
   ctx.fillStyle = getVar("--accent");
   ctx.lineWidth = 1.5 * s;
+
+  // A "switch" isn't a join — ring the endpoint and show its continuation
+  // arrow, previewing that the pen would move to drawing from that end.
+  if (hc.kind === "switch") {
+    const at = active.points[hc.i];
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, 7 * s, 0, Math.PI * 2);
+    ctx.stroke();
+    drawEndArrow(strands, state.drawEnd === "start" ? "end" : "start", "--accent");
+    return;
+  }
+
+  const from = active.points[anchor.i];
+  const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
+  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
   ctx.beginPath();
   ctx.moveTo(from.x, from.y);
   ctx.lineTo(to.x, to.y);
@@ -527,10 +549,8 @@ function updatePathControls() {
   // "Drawing from" is usable only for an open active spline with two+ points.
   const a = state.activePath;
   const usable = a && !a.closed && a.points.length >= 2;
-  document.querySelectorAll("#draw-end-buttons button").forEach((b) => {
-    b.disabled = !usable;
-    b.classList.toggle("active", usable && b.dataset.end === state.drawEnd);
-  });
+  drawEndSwap.disabled = !usable;
+  drawEndLabel.textContent = `Drawing from: ${usable ? state.drawEnd : "—"}`;
 }
 
 function updateNotice() {
@@ -605,6 +625,7 @@ function updateHistoryButtons() {
 
 canvas.addEventListener("pointerdown", (e) => {
   lastMouse = eventPos(e);
+  altHeld = e.altKey;
 
   // Pan with space+drag or the middle mouse button.
   if (spaceHeld || e.button === 1) {
@@ -620,11 +641,12 @@ canvas.addEventListener("pointerdown", (e) => {
   const world = screenToWorld(lastMouse.x, lastMouse.y);
   const hit = hitTest(world);
 
-  // While anchored at an endpoint, clicking a free endpoint joins splines (or closes).
+  // While anchored at an endpoint, clicking a free endpoint joins/closes/switches.
   const role = hit && endpointRole(hit);
   if (role) {
     canvas.setPointerCapture(e.pointerId);
     if (role.kind === "close") closeActive();
+    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
     else connectTo(hit);
     return;
   }
@@ -687,6 +709,7 @@ canvas.addEventListener("pointerdown", (e) => {
 
 canvas.addEventListener("pointermove", (e) => {
   lastMouse = eventPos(e);
+  altHeld = e.altKey;
 
   if (isPanning) {
     view.x = panStart.vx + (e.clientX - panStart.x);
@@ -703,7 +726,16 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
 
-  // While anchored at an endpoint, highlight a target the next click would join/close to.
+  updateHoverConnect();
+  refreshCursor();
+});
+
+const sameHover = (a, b) =>
+  (!a && !b) || (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
+
+// Recompute which endpoint (if any) the next click would join/close/switch to.
+// Depends on ⌥ and the "close by default" option, so it also runs on ⌥ changes.
+function updateHoverConnect() {
   let hover = null;
   if (drawAnchor()) {
     const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
@@ -714,11 +746,7 @@ canvas.addEventListener("pointermove", (e) => {
     state.hoverConnect = hover;
     render();
   }
-  refreshCursor();
-});
-
-const sameHover = (a, b) =>
-  (!a && !b) || (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
+}
 
 canvas.addEventListener("pointerup", (e) => {
   if (isPanning) {
@@ -749,6 +777,12 @@ canvas.addEventListener(
 );
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Alt") {
+    altHeld = true;
+    updateHoverConnect(); // re-preview close ⇄ switch under the cursor
+    refreshCursor();
+    return;
+  }
   const mod = e.metaKey || e.ctrlKey;
   if (mod && (e.key === "z" || e.key === "Z")) {
     e.preventDefault();
@@ -780,6 +814,20 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   if (e.key === " ") {
     spaceHeld = false;
+    refreshCursor();
+  } else if (e.key === "Alt") {
+    altHeld = false;
+    updateHoverConnect();
+    refreshCursor();
+  }
+});
+
+// A held modifier can get stuck if focus leaves mid-press (e.g. ⌥-Tab).
+window.addEventListener("blur", () => {
+  if (spaceHeld || altHeld) {
+    spaceHeld = false;
+    altHeld = false;
+    updateHoverConnect();
     refreshCursor();
   }
 });
@@ -842,8 +890,14 @@ function setDrawEnd(end) {
   if (!a || a.closed || a.points.length < 2) return;
   state.drawEnd = end;
   state.selected = { path: a, i: end === "start" ? 0 : a.points.length - 1 };
+  state.hoverConnect = null;
   refreshCursor();
   render();
+}
+
+// Flip the drawing end between the two ends of the active spline.
+function swapDrawEnd() {
+  setDrawEnd(state.drawEnd === "start" ? "end" : "start");
 }
 
 function setType(type) {
@@ -971,10 +1025,12 @@ document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
   render();
 });
-document.getElementById("draw-end-buttons").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b && !b.disabled) setDrawEnd(b.dataset.end);
+closeDefaultToggle.addEventListener("change", (e) => {
+  state.closeByDefault = e.target.checked;
+  updateHoverConnect(); // the pending action under the cursor may have flipped
+  refreshCursor();
 });
+drawEndSwap.addEventListener("click", swapDrawEnd);
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("clear-btn").addEventListener("click", () => {
   state.paths = [];
