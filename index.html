@@ -51,9 +51,12 @@
           <label class="check">
             <input type="checkbox" id="close-default-toggle" checked /> Close path by default
           </label>
-          <div class="field draw-end-field">
-            <span id="draw-end-label">Drawing from: —</span>
-            <button id="draw-end-swap" title="Switch drawing end (⌥-click an endpoint)" aria-label="Switch drawing end" disabled>⇆</button>
+          <div class="field" id="draw-end-field" hidden>
+            <span class="field-label">Draw from</span>
+            <div class="type-seg" id="draw-end-seg">
+              <button data-end="start" title="Draw from the start (first point)">Start</button>
+              <button data-end="end" title="Draw from the end (last point)">End</button>
+            </div>
           </div>
         </section>
 

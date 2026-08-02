@@ -16,7 +16,7 @@ import "./style.css";
 const POINT_TYPES = ["corner", "g2", "g4"];
 const TYPE_LABEL = { corner: "Corner", g2: "Smooth transition", g4: "Flowing" };
 const TYPE_DESC = {
-  corner: "Sharp corner: the path breaks direction here.",
+  corner: "Sharp corner (G0): the path breaks direction here.",
   g2: "Smooth (G2): curvature matches locally; good next to a corner.",
   g4: "Flowing (G4): the curve carries straight through the point.",
 };
@@ -42,8 +42,8 @@ const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
 const closeDefaultToggle = document.getElementById("close-default-toggle");
-const drawEndSwap = document.getElementById("draw-end-swap");
-const drawEndLabel = document.getElementById("draw-end-label");
+const drawEndField = document.getElementById("draw-end-field");
+const drawEndSeg = document.getElementById("draw-end-seg");
 const zoomLabel = document.getElementById("zoom-reset");
 const emptyHintEl = document.getElementById("empty-hint");
 
@@ -611,11 +611,16 @@ function updateStatus() {
 }
 
 function updatePathControls() {
-  // "Drawing from" is usable only for an open active spline with two+ points.
+  // The "Draw from" toggle only applies to an open active spline with 2+ points;
+  // hide it entirely otherwise, and highlight whichever end we're extending.
   const a = state.activePath;
   const usable = a && !a.closed && a.points.length >= 2;
-  drawEndSwap.disabled = !usable;
-  drawEndLabel.textContent = `Drawing from: ${usable ? state.drawEnd : "—"}`;
+  drawEndField.hidden = !usable;
+  if (usable) {
+    drawEndSeg.querySelectorAll("button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.end === state.drawEnd);
+    });
+  }
 }
 
 function updateNotice() {
@@ -1076,11 +1081,6 @@ function setDrawEnd(end) {
   render();
 }
 
-// Flip the drawing end between the two ends of the active spline.
-function swapDrawEnd() {
-  setDrawEnd(state.drawEnd === "start" ? "end" : "start");
-}
-
 function setType(type) {
   // Becomes the type for future points, and retypes the selected point too.
   state.activeType = type;
@@ -1214,7 +1214,10 @@ closeDefaultToggle.addEventListener("change", (e) => {
   updateHoverConnect(); // the pending action under the cursor may have flipped
   refreshCursor();
 });
-drawEndSwap.addEventListener("click", swapDrawEnd);
+drawEndSeg.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) setDrawEnd(b.dataset.end);
+});
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("clear-btn").addEventListener("click", () => {
   state.paths = [];
