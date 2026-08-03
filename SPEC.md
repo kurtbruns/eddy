@@ -46,8 +46,10 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 
 - **Default tool is Draw** on a blank document. If a saved drawing is restored on load, open
   in **Select** (a returning user is editing existing work, not starting a stroke).
-- **Draw → Select:** the active stroke is finished (no active path); the draw anchor is carried
-  into the selection, so the point you were drawing from can be immediately retyped or moved.
+- **Draw → Select:** the active stroke is finished (no active path) and Select opens with
+  nothing selected — a clean slate to choose what to edit. (A selection is a deliberate pick;
+  entering Select shouldn't fabricate one from where the pen happened to be. This is deliberately
+  asymmetric with Select → Draw, where a selected endpoint *is* an explicit choice to carry over.)
 - **Select → Draw:** if a single open-path endpoint is selected, drawing resumes from it (the
   symmetric inverse of the handoff above); otherwise the selection is cleared and the next
   empty-canvas click starts a fresh path (or click an endpoint to draw from it).

@@ -122,16 +122,15 @@ function setTool(tool) {
   if (tool !== "draw" && tool !== "select") return;
   if (tool === state.tool) return;
   if (tool === "select") {
-    // Carry the draw anchor into the selection, so you land on the point you
-    // were drawing from and can edit it right away.
-    const a = drawAnchor(); // computed while still in Draw
+    // Open Select with a clean slate. A selection is a deliberate pick, so
+    // entering Select shouldn't fabricate one from where the pen happened to be.
     state.tool = "select";
-    state.selection = a ? [{ path: a.path, i: a.i }] : [];
+    clearSelection();
     state.activePath = null;
     state.drawEnd = "end";
   } else {
-    // The symmetric inverse: if a single open-path endpoint is selected, start
-    // drawing from it; anything else (interior, closed, or multi) starts fresh.
+    // A selected open-path endpoint *is* a deliberate pick, so start drawing from
+    // it; anything else (interior, closed, or multi) starts fresh.
     const sel = state.selection.length === 1 ? state.selection[0] : null;
     const endpoint = sel && !sel.path.closed && (sel.i === 0 || sel.i === sel.path.points.length - 1);
     state.tool = "draw";
