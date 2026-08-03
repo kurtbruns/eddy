@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers Static Assets config — serves the Vite build (./dist).
+  // No Worker script: this is pure static asset serving. See issue #14.
+  "name": "eddy",
+  "compatibility_date": "2026-08-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
