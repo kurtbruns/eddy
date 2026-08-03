@@ -1,4 +1,4 @@
-# Spline Experiment — Behavioral Specification
+# Eddy: Behavioral Specification
 
 The minimum set of instructions needed to build a drawing app that behaves like this one:
 an interactive editor for **Spiro** splines (curvature-continuous curves) over a pannable,
