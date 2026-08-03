@@ -81,6 +81,7 @@
             <li class="help-head"><b>Anywhere</b></li>
             <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom · <b>Space-drag</b> or middle-drag to pan</li>
             </ul>
+            <button type="button" id="reset-tips" class="reset-tips">Reset tips</button>
           </details>
         </section>
 
@@ -94,7 +95,10 @@
         <canvas id="canvas"></canvas>
 
         <div class="empty-hint" id="empty-hint" hidden>Click anywhere to add your first point</div>
-        <div id="notice" class="notice" hidden></div>
+        <div id="notice" class="notice" hidden>
+          <span id="notice-text"></span>
+          <button type="button" id="notice-dismiss" class="notice-dismiss" aria-label="Dismiss this tip" hidden>×</button>
+        </div>
         <div id="status" class="canvas-status">0 points</div>
 
         <div class="canvas-toolbar" id="edit-controls">

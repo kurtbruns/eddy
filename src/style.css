@@ -482,17 +482,22 @@ footer .build:empty {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.canvas-status[hidden] {
+  display: none;
+}
 
-/* Contextual banner over the drawing pane — draw hints and solve warnings.
-   Docked top-center (between the top-corner toolbars) so it reads as an
-   instruction/alert, clear of the persistent bottom-left status readout. */
+/* Contextual banner over the drawing pane — a dismissible onboarding tip or a
+   solve warning. Docked top-center (between the top-corner toolbars) so it reads
+   as an instruction/alert, clear of the persistent bottom-left status readout. */
 .notice {
   position: absolute;
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
   max-width: 280px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.4;
@@ -506,6 +511,35 @@ footer .build:empty {
 .notice[hidden] {
   display: none;
 }
+#notice-text {
+  text-align: center;
+}
+/* Only the × is interactive; the banner itself stays click-through so it never
+   swallows a canvas click. */
+.notice-dismiss {
+  pointer-events: auto;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.notice-dismiss:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+.notice-dismiss[hidden] {
+  display: none;
+}
 .notice.error {
   color: #fff;
   background: var(--error);
@@ -516,4 +550,20 @@ footer .build:empty {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 12%, var(--panel));
   border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+/* Understated link in the How-to-use panel — brings dismissed tips back. */
+.reset-tips {
+  margin-top: 10px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.reset-tips:hover {
+  background: none;
+  color: var(--text);
 }

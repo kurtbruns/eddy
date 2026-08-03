@@ -47,6 +47,8 @@ const TRASH_CURSOR =
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const noticeEl = document.getElementById("notice");
+const noticeTextEl = document.getElementById("notice-text");
+const noticeDismissEl = document.getElementById("notice-dismiss");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
@@ -461,16 +463,9 @@ function render() {
   if (state.hoverDraw) drawDrawFromPreview();
   if (state.marquee) drawMarquee();
 
-  // Aggregate notice across all paths.
-  if (allPoints().length === 0) state.notice = null;
-  else if (anyError)
-    state.notice = {
-      text: "Couldn't solve a spline. Try moving its points apart.",
-      kind: "warn",
-    };
-  else if (state.activePath)
-    state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
-  else state.notice = null;
+  // A failed solve is the only hard alert; the top-center banner otherwise
+  // shows a dismissible onboarding tip (both resolved in updateNotice).
+  state.solveError = anyError;
 
   updateStatus();
   updateNotice();
@@ -826,24 +821,25 @@ function refreshCursor() {
 /* ----------------------------- UI --------------------------------- */
 
 function updateStatus() {
-  const total = allPoints().length;
   const sel = state.selection;
-  let text;
+  const statusEl = document.getElementById("status");
+  // The readout earns its place only when it has something actionable to say:
+  // a multi-selection count, or the single focused point (a selection, or the
+  // draw anchor). An idle canvas reports nothing — the box hides rather than
+  // narrating an ambient "N splines · M points" total the user rarely acts on.
+  let text = null;
   if (state.tool === "select" && sel.length > 1) {
     text = `${sel.length} points selected`;
   } else {
-    // The single point to describe: the selection (Select) or the anchor (Draw).
     const focus = state.tool === "select" ? sel[0] : drawAnchor();
     if (focus) {
       const { path, i } = focus;
       const n = state.paths.indexOf(path) + 1;
       text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
-    } else {
-      const s = state.paths.length;
-      text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
     }
   }
-  document.getElementById("status").textContent = text;
+  statusEl.hidden = text === null;
+  if (text !== null) statusEl.textContent = text;
 
   // In Select with points chosen, the toggle reflects the selection's type — the
   // shared type if they all match, otherwise nothing (a mixed selection is
@@ -886,13 +882,67 @@ function updatePathControls() {
   }
 }
 
+/* ------------------------------- Tips ----------------------------- */
+// Onboarding hints, shown one at a time in the top-center banner and each
+// dismissible via its ×. A dismissal is remembered in localStorage, so a tip
+// retires for good once learned (until "Reset tips" in the How-to-use panel).
+// Ordered by priority: the first undismissed tip whose context currently holds
+// is the one shown — so a given moment surfaces at most one, never a stack.
+const TIPS_KEY = "eddy:dismissedTips";
+const TIPS = [
+  {
+    id: "esc-to-finish",
+    text: "Press Esc to finish this spline.",
+    when: () => !!state.activePath,
+  },
+  {
+    id: "join-endpoints",
+    text: "Click another spline's endpoint to join them.",
+    when: () => !!state.activePath && state.paths.length >= 2,
+  },
+  {
+    id: "reshape",
+    text: "Drag a point to reshape · ⌥-click to remove it.",
+    when: () => !state.activePath && allPoints().length >= 1,
+  },
+];
+
+function loadDismissedTips() {
+  try {
+    const ids = JSON.parse(localStorage.getItem(TIPS_KEY) ?? "[]");
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch {
+    return new Set();
+  }
+}
+const dismissedTips = loadDismissedTips();
+
+function persistDismissedTips() {
+  try {
+    localStorage.setItem(TIPS_KEY, JSON.stringify([...dismissedTips]));
+  } catch {
+    /* storage unavailable — the dismissal just won't survive a reload */
+  }
+}
+
+// The tip to show now: the highest-priority undismissed tip whose context holds.
+function activeTip() {
+  return TIPS.find((t) => !dismissedTips.has(t.id) && t.when()) ?? null;
+}
+
 function updateNotice() {
-  const n = state.notice;
-  noticeEl.hidden = !n;
-  if (!n) return;
-  noticeEl.textContent = n.text;
-  noticeEl.classList.toggle("error", n.kind === "error");
-  noticeEl.classList.toggle("warn", n.kind === "warn");
+  // One banner, clear precedence: a solve alert (hard, not dismissible) wins
+  // over an onboarding tip (dismissible), and most of the time it's neither.
+  const warn = state.solveError;
+  const tip = warn ? null : activeTip();
+  noticeEl.hidden = !(warn || tip);
+  noticeEl.classList.toggle("warn", warn);
+  noticeDismissEl.hidden = !tip;
+  if (noticeEl.hidden) return;
+  noticeTextEl.textContent = warn
+    ? "Couldn't solve a spline. Try moving its points apart."
+    : tip.text;
+  if (tip) noticeDismissEl.dataset.tipId = tip.id;
 }
 
 // Re-render when the OS switches between light and dark so the canvas (which
@@ -1788,6 +1838,22 @@ document
     zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
   );
 zoomLabel.addEventListener("click", resetView);
+
+// The tip banner's × retires that tip for good; "Reset tips" (in the How-to-use
+// panel) brings them all back. Both just re-render the banner from the updated
+// dismissed-set — no full redraw needed, since the drawing itself is unchanged.
+noticeDismissEl.addEventListener("click", () => {
+  const id = noticeDismissEl.dataset.tipId;
+  if (!id) return;
+  dismissedTips.add(id);
+  persistDismissedTips();
+  updateNotice();
+});
+document.getElementById("reset-tips").addEventListener("click", () => {
+  dismissedTips.clear();
+  persistDismissedTips();
+  updateNotice();
+});
 
 // Build stamp (issue #17). __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
 // in at build time by Vite's `define` (see vite.config.js). Rendered into the
