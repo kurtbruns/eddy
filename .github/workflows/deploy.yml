@@ -17,9 +17,9 @@ permissions:
   contents: read
 
 jobs:
-  # Quality gate — every push + PR. Proves the production build compiles before
-  # anything reaches main. (A Biome `npm run check` step slots in here once #21
-  # lands.)
+  # Quality gate — every push + PR. Biome (lint + format, no writes) plus a
+  # production build, so neither a style regression nor a broken build reaches
+  # main.
   check:
     runs-on: ubuntu-latest
     steps:
@@ -33,6 +33,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run ci # biome ci (lint + format check, no writes)
       - run: npm run build
         env:
           GIT_SHA: ${{ github.sha }}
