@@ -351,8 +351,25 @@ footer {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+footer .meta {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
 footer .lic {
   font-variant: small-caps;
+}
+/* Build stamp (version + git SHA). Monospaced + selectable so a bug report can
+   copy the exact build; muted so it stays out of the way. */
+footer .build {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--muted);
+  user-select: all;
+  cursor: text;
+}
+footer .build:empty {
+  display: none;
 }
 
 /* Canvas */

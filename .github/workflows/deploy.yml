@@ -1,0 +1,71 @@
+name: CI / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  # Never let two deploys of the same ref race; queue instead of cancel so an
+  # in-flight deploy is allowed to finish.
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Quality gate — every push + PR. Biome (lint + format, no writes) plus a
+  # production build, so neither a style regression nor a broken build reaches
+  # main.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the git-SHA build stamp (#17) resolves a real short
+          # SHA rather than falling back to the GIT_SHA env / "dev".
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ci # biome ci (lint + format check, no writes)
+      - run: npm run build
+        env:
+          GIT_SHA: ${{ github.sha }}
+
+  # Deploy — production, on push to main only. Pure static-asset upload: the
+  # build produces ./dist, then wrangler-action publishes it (assets binding in
+  # wrangler.jsonc). No server-side code, no migrations.
+  #
+  # Credentials live in the `production` GitHub Environment: CLOUDFLARE_API_TOKEN
+  # and CLOUDFLARE_ACCOUNT_ID are Environment secrets, and the environment's
+  # deployment-branch rule restricts it to main — so the token is unreachable
+  # from any other branch's workflow. Setup + token scope: .github/workflows/README.md.
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          GIT_SHA: ${{ github.sha }}
+      - uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The build step above already produced ./dist; just publish it.
+          command: deploy
