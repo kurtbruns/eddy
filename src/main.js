@@ -883,44 +883,75 @@ function updatePathControls() {
 }
 
 /* ------------------------------- Tips ----------------------------- */
-// Onboarding hints in the top-center banner, each dismissible via its × and
-// remembered in localStorage so a tip retires for good once learned (until
-// "Reset tips" in the How-to-use panel). The list is priority-ordered and only
-// the first undismissed tip whose context holds is shown — but we deliberately
-// ship a single, high-value one: ⌥ (Option) is the pen's hidden modifier —
-// ⌥-click to delete a point, cut the curve, or draw from an endpoint — and
-// nothing else in the UI reveals it. It waits for a real curve to act on, and
-// the scissors/trash cursors then teach the specifics once the user holds ⌥.
+// A single onboarding hint in the top-center banner: ⌥ (Option) is the pen's
+// hidden modifier — ⌥-click to delete a point, cut the curve, or draw from an
+// endpoint — and nothing else in the UI reveals it. It waits for a real curve
+// to act on, and the scissors/trash cursors teach the specifics once the user
+// holds ⌥. It retires two ways: the × dismisses it immediately and for good, or
+// it auto-retires after being shown in TIP_MAX_SHOWS separate sessions, so a
+// returning user is never nagged. "Reset tips" brings it back. (The list is
+// priority-ordered, leaving room to add more tips later.)
 const TIPS_KEY = "eddy:dismissedTips";
+const TIP_SHOWS_KEY = "eddy:tipShows";
+const TIP_MAX_SHOWS = 2;
 const TIPS = [
   {
     id: "option-modifier",
-    text: "Hold ⌥ (Option) to change what the pen does — the cursor shows the alternate action.",
+    text: "Hold ⌥ (Option) to change what the pen does.",
     when: () => state.tool === "draw" && allPoints().length >= 2,
   },
 ];
 
-function loadDismissedTips() {
+function loadJSON(key, fallback) {
   try {
-    const ids = JSON.parse(localStorage.getItem(TIPS_KEY) ?? "[]");
-    return new Set(Array.isArray(ids) ? ids : []);
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
   } catch {
-    return new Set();
+    return fallback;
   }
 }
-const dismissedTips = loadDismissedTips();
+function saveJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable — the preference just won't survive a reload */
+  }
+}
+
+const savedDismissed = loadJSON(TIPS_KEY, []);
+const dismissedTips = new Set(
+  Array.isArray(savedDismissed) ? savedDismissed : [],
+);
+const tipShows = loadJSON(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
+
+// Snapshot the used-up tips at load. Judging retirement from this snapshot (not
+// the live count) means bumping a tip's count when it shows never yanks it away
+// mid-session — the bump only takes effect on the next visit.
+const retiredTips = new Set(
+  TIPS.filter((t) => (tipShows[t.id] ?? 0) >= TIP_MAX_SHOWS).map((t) => t.id),
+);
+const countedTips = new Set(); // tips already counted once this session
 
 function persistDismissedTips() {
-  try {
-    localStorage.setItem(TIPS_KEY, JSON.stringify([...dismissedTips]));
-  } catch {
-    /* storage unavailable — the dismissal just won't survive a reload */
-  }
+  saveJSON(TIPS_KEY, [...dismissedTips]);
 }
 
-// The tip to show now: the highest-priority undismissed tip whose context holds.
+// The tip to show now: the first whose context holds that the user hasn't
+// dismissed and that hasn't auto-retired from earlier sessions.
 function activeTip() {
-  return TIPS.find((t) => !dismissedTips.has(t.id) && t.when()) ?? null;
+  return (
+    TIPS.find(
+      (t) => !dismissedTips.has(t.id) && !retiredTips.has(t.id) && t.when(),
+    ) ?? null
+  );
+}
+
+// Count a tip as shown at most once per session; the running total is what
+// eventually auto-retires it.
+function recordTipShown(id) {
+  if (countedTips.has(id)) return;
+  countedTips.add(id);
+  tipShows[id] = (tipShows[id] ?? 0) + 1;
+  saveJSON(TIP_SHOWS_KEY, tipShows);
 }
 
 function updateNotice() {
@@ -935,7 +966,10 @@ function updateNotice() {
   noticeTextEl.textContent = warn
     ? "Couldn't solve a spline. Try moving its points apart."
     : tip.text;
-  if (tip) noticeDismissEl.dataset.tipId = tip.id;
+  if (tip) {
+    noticeDismissEl.dataset.tipId = tip.id;
+    recordTipShown(tip.id);
+  }
 }
 
 // Re-render when the OS switches between light and dark so the canvas (which
@@ -1845,6 +1879,11 @@ noticeDismissEl.addEventListener("click", () => {
 document.getElementById("reset-tips").addEventListener("click", () => {
   dismissedTips.clear();
   persistDismissedTips();
+  // Bring auto-retired tips back too: wipe the counts and this session's state.
+  for (const id of Object.keys(tipShows)) delete tipShows[id];
+  retiredTips.clear();
+  countedTips.clear();
+  saveJSON(TIP_SHOWS_KEY, tipShows);
   updateNotice();
 });
 
