@@ -38,6 +38,11 @@ const CUT_CURSOR =
 // under-outline so it reads on any theme. Hotspot at the tip (top-left).
 const SELECT_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M5 2.5 L5 19.5 L9 15.6 L11.7 21.4 L14 20.4 L11.3 14.8 L16.8 14.8 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 5 3, default";
+// Trash cursor shown when ⌥-hovering an interior point in Draw, where a click
+// would delete it. A white-filled can body with two ribs, over a white halo and
+// a black outline, so the middle reads solid on any theme.
+const TRASH_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><path d='M6.5 7l1 12.5h9l1-12.5z' fill='%23fff'/><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><g fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round'><path d='M10 10.5v6M14 10.5v6'/></g></svg>\") 12 12, auto";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -45,9 +50,9 @@ const noticeEl = document.getElementById("notice");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
-const closeDefaultToggle = document.getElementById("close-default-toggle");
-const drawEndField = document.getElementById("draw-end-field");
-const drawEndSeg = document.getElementById("draw-end-seg");
+const connectDefaultToggle = document.getElementById("connect-default-toggle");
+const drawEndBtn = document.getElementById("draw-end-btn");
+const editDivider = document.getElementById("edit-divider");
 const zoomLabel = document.getElementById("zoom-reset");
 const emptyHintEl = document.getElementById("empty-hint");
 
@@ -63,7 +68,7 @@ const state = {
   selection: [], // [{ path, i }] — the set of selected points (Select tool)
   activeType: "g2", // knot type given to newly drawn points (the Pen brush)
   showPolygon: false,
-  closeByDefault: true, // clicking the opposite endpoint closes; ⌥ draws from it instead
+  connectByDefault: true, // clicking a free endpoint closes/joins; ⌥ draws from it instead
   dragging: null, // { path, i } being dragged, or null
   marquee: null, // { a, b } world-space rubber-band rect while shift-dragging, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
@@ -218,9 +223,11 @@ function drawAnchor() {
 //  - "connect"  → a free endpoint of another open spline (merges the two)
 //  - "drawFrom" → a free endpoint of another open spline, but draw from it instead of joining
 //  - null       → not a valid target (normal select/drag)
-// Only endpoints of open paths qualify; a closed loop has no free ends. ⌥ is a
-// consistent "just move my pen to this endpoint" modifier: it turns close→switch
-// on the opposite end, and join→drawFrom on another spline's end.
+// Only endpoints of open paths qualify; a closed loop has no free ends. One
+// setting, "connect by default", governs both cases: clicking a free endpoint
+// connects (closes your own path, or joins another), and ⌥ inverts that to "just
+// move my pen to this endpoint" (switch to that end, or draw from another
+// spline's end). Turning the setting off swaps which of the two ⌥ selects.
 function endpointRole(hit) {
   const anchor = drawAnchor();
   if (!anchor) return null;
@@ -229,12 +236,31 @@ function endpointRole(hit) {
   if (path.closed) return null;
   const isEndpoint = i === 0 || i === path.points.length - 1;
   if (!isEndpoint) return null;
+  const connect = state.connectByDefault !== altHeld; // default action vs. its ⌥ inverse
   if (path === active) {
     const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
     if (i !== opposite || active.points.length < 3) return null;
-    return { kind: state.closeByDefault !== altHeld ? "close" : "switch" };
+    return { kind: connect ? "close" : "switch" };
   }
-  return { kind: altHeld ? "drawFrom" : "connect" };
+  return { kind: connect ? "connect" : "drawFrom" };
+}
+
+// A point that isn't a free endpoint of an open path. Closed loops have no free
+// ends, so every point on one counts as interior.
+function isInteriorPoint(hit) {
+  const { path, i } = hit;
+  if (path.closed) return true;
+  return i !== 0 && i !== path.points.length - 1;
+}
+
+// The points ⌥-click deletes in Draw: interior points, plus the one endpoint
+// you're actively drawing from (the anchor). Every other endpoint keeps its
+// connect / draw-from behavior, so ⌥ there still means "move my pen here", not
+// delete.
+function altDeletable(hit) {
+  const a = drawAnchor();
+  if (a && a.path === hit.path && a.i === hit.i) return true; // the active anchor
+  return isInteriorPoint(hit);
 }
 
 /* ----------------------------- Solve ------------------------------ */
@@ -397,7 +423,13 @@ function render() {
   updatePathControls();
   updateToolButtons();
   emptyHintEl.hidden = allPoints().length > 0;
+  // Delete is a Select-tool action on the selection: show it only in Select,
+  // enabled when something is selected.
+  deleteBtn.hidden = state.tool !== "select";
   deleteBtn.disabled = state.selection.length === 0;
+  // The divider only earns its place when a button follows it (⇆ in Draw, or
+  // Delete in Select).
+  editDivider.hidden = deleteBtn.hidden && drawEndBtn.hidden;
 }
 
 // Reflect the active tool on the bottom-center switcher.
@@ -692,9 +724,11 @@ function cursorFor(screen) {
   if (state.tool === "select") {
     return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
   }
-  // Pen: reflect what a click would do — join/close, grab an endpoint, insert/cut, or draw.
+  // Pen: reflect what a click would do — delete a point (⌥ over an interior point
+  // or the anchor), join/close, grab an endpoint, insert/cut, or draw.
   if (state.hoverConnect) return "pointer";
-  if (hitTest(screenToWorld(screen.x, screen.y))) return "grab";
+  const hit = hitTest(screenToWorld(screen.x, screen.y));
+  if (hit) return altHeld && altDeletable(hit) ? "trash" : "grab";
   if (curveHit(screen)) return altHeld ? "cut" : "insert";
   return "pen";
 }
@@ -706,6 +740,7 @@ function refreshCursor() {
     name === "pen" ? PEN_CURSOR
     : name === "insert" ? INSERT_CURSOR
     : name === "cut" ? CUT_CURSOR
+    : name === "trash" ? TRASH_CURSOR
     : name === "select" ? SELECT_CURSOR
     : name;
 }
@@ -759,15 +794,14 @@ function updateStatus() {
 }
 
 function updatePathControls() {
-  // The "Draw from" toggle only applies to an open active spline with 2+ points;
-  // hide it entirely otherwise, and highlight whichever end we're extending.
+  // The draw-end swap (⇆) lives in the edit toolbar; it only applies while
+  // drawing an open spline with 2+ points (two ends to choose between). Its
+  // tooltip names the end a click would switch to.
   const a = state.activePath;
-  const usable = a && !a.closed && a.points.length >= 2;
-  drawEndField.hidden = !usable;
+  const usable = state.tool === "draw" && a && !a.closed && a.points.length >= 2;
+  drawEndBtn.hidden = !usable;
   if (usable) {
-    drawEndSeg.querySelectorAll("button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.end === state.drawEnd);
-    });
+    drawEndBtn.title = state.drawEnd === "end" ? "Draw from the start" : "Draw from the end";
   }
 }
 
@@ -1018,9 +1052,34 @@ function drawClickAction(hit) {
     else connectTo(hit);
     return;
   }
+  // ⌥-click deletes an interior point or the point you're drawing from (the
+  // anchor); the curve re-solves and heals the gap. Connect-context endpoints
+  // are handled by endpointRole above, so ⌥ keeps its meaning there.
+  if (altHeld && altDeletable(hit)) {
+    deletePointAt(hit.path, hit.i);
+    return;
+  }
   if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
     drawFromEndpoint(hit);
   }
+}
+
+// Remove one point (⌥-click in Draw). The remaining points re-solve, so the
+// curve heals through the gap; a path emptied of points is dropped.
+function deletePointAt(path, i) {
+  path.points.splice(i, 1);
+  if (path.points.length === 0) {
+    state.paths.splice(state.paths.indexOf(path), 1);
+    if (state.activePath === path) {
+      state.activePath = null;
+      state.drawEnd = "end";
+    }
+  }
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  refreshCursor();
+  render();
+  commit();
 }
 
 // Make `hit` (an open endpoint) the active anchor and draw from it.
@@ -1092,7 +1151,7 @@ const samePt = (a, b) => (!a && !b) || (a && b && a.path === b.path && a.i === b
 // Recompute the Draw hover affordances: which endpoint a click would join/close/
 // switch to (hoverConnect), and — for an endpoint of a path we're not currently
 // drawing — the "draw from here" endpoint (hoverDraw, #3). Depends on ⌥ and
-// "close by default", so it also runs on ⌥ changes.
+// "connect by default", so it also runs on ⌥ changes.
 function updateHoverConnect() {
   let hover = null;
   let hoverDraw = null;
@@ -1137,6 +1196,7 @@ function updateHoverCut() {
 }
 
 canvas.addEventListener("pointerup", (e) => {
+  lastMouse = eventPos(e);
   if (isPanning) {
     isPanning = false;
   } else if (isMarquee) {
@@ -1149,9 +1209,37 @@ canvas.addEventListener("pointerup", (e) => {
       commit(); // an add/insert/move gesture — no-op if nothing actually changed
     }
     drawPress = null;
+    // A drag clears the connect/draw-from affordance mid-move; recompute it at the
+    // release point so it re-surfaces immediately (no pointermove fires until the
+    // mouse actually moves again — e.g. after nudging another spline's endpoint).
+    updateHoverConnect();
+    updateHoverCut();
   }
   canvas.releasePointerCapture(e.pointerId);
   refreshCursor();
+});
+
+// A canceled pointer stream (touch interrupted, browser gesture takeover, the
+// window losing the pointer) never delivers a pointerup, which would otherwise
+// leave a pan/marquee/drag half-open. Abort the in-progress gesture cleanly. A
+// cancel isn't a click, so the deferred draw action is dropped, not performed;
+// any point add/move already applied is committed (a no-op if nothing changed).
+canvas.addEventListener("pointercancel", (e) => {
+  const wasDragging = !!state.dragging;
+  isPanning = false;
+  isMarquee = false;
+  state.marquee = null;
+  state.dragging = null;
+  drawPress = null;
+  pointerMoved = false;
+  try {
+    canvas.releasePointerCapture(e.pointerId);
+  } catch {
+    /* capture may already be lost when the cancel fires */
+  }
+  if (wasDragging) commit();
+  refreshCursor();
+  render();
 });
 
 // Double-click a point (Select tool) to select its whole path (#5).
@@ -1523,15 +1611,13 @@ document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
   render();
 });
-closeDefaultToggle.addEventListener("change", (e) => {
-  state.closeByDefault = e.target.checked;
+connectDefaultToggle.addEventListener("change", (e) => {
+  state.connectByDefault = e.target.checked;
   updateHoverConnect(); // the pending action under the cursor may have flipped
   refreshCursor();
 });
-drawEndSeg.addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b) setDrawEnd(b.dataset.end);
-});
+// The ⇆ button swaps which end of the active spline new points extend from.
+drawEndBtn.addEventListener("click", () => setDrawEnd(state.drawEnd === "end" ? "start" : "end"));
 document.getElementById("tool-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) setTool(b.dataset.tool);

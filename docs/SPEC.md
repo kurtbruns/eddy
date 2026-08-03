@@ -71,16 +71,23 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 - **Click a path endpoint → resume drawing** from that end (it becomes the active path/draw end).
 - **Hovering an endpoint of a path you're not drawing** previews the "draw from here" arrow (the
   same affordance as switching draw ends), so it's clear a click will start drawing from it.
-- **Click the opposite endpoint of the active path** (3+ points) → **close** it into a loop by
-  default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
-  option flips which of the two is the default.
-- **Click another open path's free endpoint** (while drawing) → **join** the two paths into one;
-  drawing continues from the far end of the merged path. With ⌥, **draw from** that endpoint
-  instead of joining (⌥ consistently means "just move my pen here, don't perform the connect").
+- **Click a free endpoint → connect** (the default). Clicking the active path's **opposite end**
+  (3+ points) **closes** it into a loop; clicking **another open path's** free endpoint **joins**
+  the two into one (drawing continues from the far end of the merged path). With ⌥ held, the
+  action inverts to "just move my pen to this endpoint" — **switch** the draw end (own path) or
+  **draw from** that endpoint (another path), without connecting. A single **"Connect by default"**
+  option governs both cases; turning it off swaps which action ⌥ selects.
 - **Click the curve → insert a point** into that segment.
 - **⌥-click the curve → cut** it: opening a closed loop into one open path, or splitting an open
   path into two at that segment.
-- **Draw from** control (start/end): choose which end of the active open path new points extend.
+- **⌥-click a point → delete** it (the curve re-solves and heals through the gap). Two kinds of
+  point qualify: an **interior point** (anything that isn't a free endpoint of an open path; on a
+  closed loop every point is interior), and the **endpoint you're actively drawing from** (the
+  anchor). Every *other* endpoint keeps its connect / draw-from behavior, so ⌥ there still means
+  "move my pen here" — the anchor is the one endpoint ⌥ deletes. (⌥ over a deletable point shows a
+  trash cursor. To delete some other endpoint, use Select.)
+- **Draw-end swap** (⇆, in the edit toolbar while drawing an open 2+ point path): flip which end
+  of the active spline new points extend from.
 - **Continuation arrow** is shown at the active draw end, indicating where the next point attaches.
 - **Esc** finishes the active stroke (clears the active path); the next empty click starts new.
 
@@ -116,7 +123,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 - **Close** — connect an open path's ends into a loop (Draw).
 - **Retype** — change selected points' types (Select) or the brush (Draw / empty Select).
 - **Move** — reposition the selection (Select).
-- **Delete** — remove selected points; empty paths disappear (Select).
+- **Delete** — remove points; empty paths disappear. In Select, ⌫/Delete removes the whole
+  selection; in Draw, ⌥-click removes a single point (an interior point or the draw anchor).
 
 ## 8. View & navigation (tool-independent)
 
@@ -138,7 +146,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 ## 10. Visual feedback
 
 - **Cursors** are tool-specific: Draw shows a pen (draw), a grab over a point, an insert "+" over
-  a curve, scissors with ⌥; Select shows an arrow, a grab over a point. Pan shows a grabbing hand.
+  a curve, scissors with ⌥ over a curve, a trash icon with ⌥ over a deletable point (an interior
+  point or the draw anchor); Select shows an arrow, a grab over a point. Pan shows a grabbing hand.
 - **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a
   pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove.
 - **Marquee** draws a dashed rubber-band rectangle. **Selected points** are enlarged/outlined.
@@ -154,11 +163,12 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 | 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Draw, retype in Select) |
 | ⌘/Ctrl + A          | Select all points (switches to Select)             |
 | ⌫ / Delete          | Delete the selection (Select)                      |
+| ⌥ + click a point   | Draw: delete an interior point or the draw anchor  |
 | Esc                 | Draw: finish the stroke · Select: clear selection   |
 | ⌘/Ctrl + Z          | Undo                                               |
 | ⌘/Ctrl + ⇧Z / Y     | Redo                                               |
 | Space (hold) + drag | Pan                                                |
-| ⌥ (hold)            | Draw: cut over a curve; flip close⇄switch (opposite end) and join⇄draw-from (another spline's end) |
+| ⌥ (hold)            | Draw: cut over a curve; delete over an interior point or the draw anchor; flip close⇄switch (opposite end) and join⇄draw-from (another spline's end) |
 
 ## 12. Export
 

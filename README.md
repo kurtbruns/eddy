@@ -39,6 +39,9 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
   Hold **⌥** to draw from that endpoint instead of closing/joining.
 - **Click the curve** to insert a point; **⌥-click** it to cut (open a loop or
   split a path).
+- **⌥-click a point** to delete it (the curve heals) — an interior point, or
+  the endpoint you're currently drawing from. Every other endpoint keeps its
+  connect / draw-from behavior.
 - **Esc** finishes the current stroke.
 
 **Select**
@@ -67,8 +70,9 @@ Each control point carries a continuity class, chosen with **1 / 2 / 3**:
 | 3   | Flowing | G4 — higher-order continuity; the curve flows through   |
 
 A path is **open** by default; close it into a loop by clicking its opposite
-endpoint while drawing. The **Close path by default** option controls whether a
-plain click on that endpoint closes the loop (or ⌥ does).
+endpoint while drawing. The **Connect by default** option controls whether a
+plain click on a free endpoint connects (closes your own path / joins another)
+or just moves the pen there — ⌥ always does the opposite.
 
 ## How it works
 

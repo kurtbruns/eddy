@@ -48,16 +48,9 @@
           <label class="check">
             <input type="checkbox" id="polygon-toggle" /> Show control polygon
           </label>
-          <label class="check">
-            <input type="checkbox" id="close-default-toggle" checked /> Close path by default
+          <label class="check" title="Clicking a free endpoint closes or joins the path; ⌥ just moves the pen there">
+            <input type="checkbox" id="connect-default-toggle" checked /> Connect by default
           </label>
-          <div class="field" id="draw-end-field" hidden>
-            <span class="field-label">Draw from</span>
-            <div class="type-seg" id="draw-end-seg">
-              <button data-end="start" title="Draw from the start (first point)">Start</button>
-              <button data-end="end" title="Draw from the end (last point)">End</button>
-            </div>
-          </div>
         </section>
 
         <section>
@@ -75,6 +68,7 @@
             <li class="help-head"><b>Draw</b></li>
             <li><b>Click</b> empty canvas to add a point; <b>1 / 2 / 3</b> set the type for new points</li>
             <li><b>Click</b> the curve to insert a point; <b>⌥-click</b> it to cut (open a loop / split a path)</li>
+            <li><b>⌥-click</b> a point to delete it (the curve heals) — interior points, or the end you're drawing from</li>
             <li><b>Drag</b> a point to move it (yes, even mid-draw)</li>
             <li>Click an <b>endpoint</b> to resume drawing there; another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> — hold <b>⌥</b> to draw from that endpoint instead</li>
             <li><b>Esc</b> finishes the spline; next click starts a new one</li>
@@ -105,8 +99,15 @@
         <div class="canvas-toolbar" id="edit-controls">
           <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
           <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
-          <span class="tb-divider"></span>
-          <button id="delete-btn" title="Delete selected point (⌫)" disabled aria-label="Delete point">
+          <span class="tb-divider" id="edit-divider"></span>
+          <button id="draw-end-btn" title="Draw from the other end" aria-label="Draw from the other end" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5" />
+              <path d="M20 16H5M8.5 12.5 5 16l3.5 3.5" />
+            </svg>
+          </button>
+          <button id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
