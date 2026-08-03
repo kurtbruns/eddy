@@ -19,7 +19,7 @@ The user here is the developer, so report in technical terms — package names, 
 The deploy (`.github/workflows/deploy.yml`) is `vite build` → `wrangler deploy`, and `wrangler deploy` is a **pure static-asset upload of `./dist`** (assets binding in `wrangler.jsonc`; no server-side code, no Worker runtime, no migrations). So the reachability question for any advisory is **not** "does this ship to a server" — nothing does. It's:
 
 - **Does the vulnerable code get bundled into `./dist`, so it reaches the user's browser?** Only the runtime `dependencies` that Vite bundles can — today that's just **`spiro`**. An advisory here is the one that actually ships to users. Treat it as the highest-stakes case.
-- **Or is it only build/dev-machine tooling?** `vite`/`esbuild`, `wrangler`/`miniflare`/`undici`, `@biomejs/biome`, and their transitive deps run on your machine and in CI, never in a user's browser. An advisory here is a local/CI exposure — real, but lower stakes than one in `spiro`. (The current `esbuild` dev-server and `undici` advisories are both this kind: build/dev-only, never bundled.)
+- **Or is it only build/dev-machine tooling?** `vite`/`esbuild`, `wrangler`/`miniflare`/`undici`, `@biomejs/biome`, and their transitive deps run on your machine and in CI, never in a user's browser. An advisory here is a local/CI exposure — real, but lower stakes than one in `spiro`. (Snapshot, Aug 2026: the `esbuild` dev-server and `undici` advisories then open were both this kind — build/dev-only, never bundled. Re-derive this per run; don't trust a dated example as the current state.)
 
 `npm ci` in CI installs the full tree (not `--production`), so there is no `dependencies`/`devDependencies` CI boundary to protect the way some repos have — the split here only tells you *what gets bundled*.
 
@@ -68,13 +68,14 @@ Then, for each version that would actually move:
 
 - **Advisories:** open the GHSA URL from `npm audit` (WebFetch the `https://github.com/advisories/GHSA-…` link). Note what the vulnerability is, whether this repo is even exposed — place the vulnerable package with the *reachability* test above (bundled into `./dist` vs build/dev-only) — and what version clears it.
 - **Release notes:** for a version move, read the CHANGELOG or GitHub releases between current and target (`npm view <pkg> repository.url` to find the repo). Pull out breaking changes and anything touching build output or config.
-- **Publish age — the cooldown check.** A version published *days* ago is the highest-risk window for a supply-chain compromise: the malicious release is live but no advisory exists yet, so `npm audit` is silent. Check the age of every version that would land:
+- **Publish age — the cooldown check.** A version published *days* ago is the highest-risk window for a supply-chain compromise: the malicious release is live but no advisory exists yet, so `npm audit` is silent. Feed every version from the dry-run to the bundled script — it prints each one's age and flags anything inside the window (exits non-zero if so, so you can't miss it):
 
   ```bash
-  npm view <pkg> --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const v=Array.isArray(j)?j[0]:j;const ver=process.argv[1];const t=v.time[ver];console.log(`${ver} published ${t.slice(0,10)} — ${Math.floor((Date.now()-Date.parse(t))/86400000)} days ago`)})' <ver>
+  node .claude/skills/upgrade-dependencies/scripts/publish-age.mjs <pkg@ver> [<pkg@ver> ...]
+  # --cooldown <days> overrides the 14-day default
   ```
 
-  **Default cooldown: 14 days.** Anything younger is a flag, not a veto — weigh its age against how severe and how *reachable* the advisory it fixes actually is:
+  **Default cooldown: 14 days.** A flagged version is a flag, not a veto — weigh its age against how severe and how *reachable* the advisory it fixes actually is:
   - Young version + dev-only / unreachable advisory (the usual case here) → **the right move is to wait.** Don't take a fresh release to silence an advisory that can't touch production. Tell the user the date the version clears cooldown and stop — re-running the skill after that date is the whole plan (see step 5).
   - Young version + a severe advisory that genuinely reaches `spiro`/the browser → waiting has a real cost; surface both the compromise-window risk and the advisory risk and let the user decide with eyes open.
 - **Provenance & install scripts — what could execute or was tampered with:**
@@ -138,7 +139,7 @@ git diff package.json package-lock.json
 npm audit                      # confirm the advisory is actually cleared / count dropped
 ```
 
-Confirm the diff matches what you described at the gate, and that the blocked-scripts list is only the expected `esbuild` / `workerd`.
+Confirm the diff matches what you described at the gate, and that the blocked-scripts list is only the expected `fsevents` / `esbuild` / `workerd`.
 
 ### 9. Verify against the baseline
 
@@ -164,7 +165,7 @@ Lead with anything unexpected rather than burying it under a green result. State
 
 Some upgrades change more than a version number, and folding one into a routine pass is how a green `audit fix` quietly reshapes the tree or breaks the build. Recognize them by **class**, and surface them at the gate as their own single-package upgrade:
 
-- **A `--force`-only advisory fix.** When `npm audit`'s `fixAvailable` is an object naming a new major (`isSemVerMajor: true`, "which is a breaking change"), the "fix" is a major bump the advisory happens to require. The current tree is exactly this: the `esbuild` advisory's fix is `vite@8`, and the `undici` advisory's fix is a `wrangler` major — both breaking, both for **build/dev-only** advisories that never reach the browser, and (at the time of writing) both freshly published inside the cooldown window. That combination — a young breaking major fixing an unreachable advisory — is the textbook case for *not* taking it blind. Weigh a breaking major against how severe and how *reachable* the advisory actually is.
+- **A `--force`-only advisory fix.** When `npm audit`'s `fixAvailable` is an object naming a new major (`isSemVerMajor: true`, "which is a breaking change"), the "fix" is a major bump the advisory happens to require. Weigh that major against how severe and how *reachable* the advisory actually is. The worst version of this — a *young* breaking major fixing an *unreachable* advisory — is the textbook case for not taking it blind. (Snapshot, Aug 2026: the `esbuild` advisory's fix was `vite@8` and the `undici` advisory's a `wrangler` major, both breaking, both fixing build/dev-only advisories, both then inside the cooldown window — exactly that worst case. Confirm against the tree in front of you; don't assume it still holds.)
 - **A bundler major that changes output or config.** A `vite`/`esbuild` major can change chunking, minification, or the `vite.config` shape. That's its own upgrade with its own build check, not an advisory-pass side effect.
 - **A deploy-tooling major.** A `wrangler` major can change `wrangler.jsonc` handling or the assets/deploy flow — verify with `--dry-run`, on its own, not folded into an advisory sweep.
 - **A formatter major that rewrites the tree.** A `@biomejs/biome` major can reformat every file; the diff is enormous and unrelated to any advisory. Keep it out.
@@ -173,9 +174,8 @@ The through-line: **if the change would reach past `package-lock.json` into `pac
 
 ## Gotchas
 
+These are the traps where the *obvious* move is the wrong one — the rest of the skill states the routine; this is what's counterintuitive.
+
 - **A green `npm run ci` proves nothing about the build or the app.** Biome is lint + format only. The `npm run build` (step 9) and, for a `spiro` bump, actually loading the app are the only things that prove a build- or render-sensitive bump didn't move output.
-- **Nothing runs in production, so reachability = "is it bundled?"** The esbuild/undici advisories are build/dev-machine only; a `spiro` advisory is the one that ships to browsers. Don't take a breaking major to clear a dev-only advisory without weighing that.
-- **`npm audit` can't see a live supply-chain compromise.** It only knows *disclosed* advisories, so a freshly-compromised version is invisible until someone files a GHSA — often days later. The cooldown check (step 3) and the provenance/install-script checks are what cover that blind spot; a clean `npm audit` is not evidence a just-published version is safe. When the safe call is to wait out the cooldown, waiting *is* the deliverable — not a half-finished pass.
-- **`--dry-run` before you trust the diff.** The package the user named is rarely the only thing that moves; resolve the full set read-only first so a transitive doesn't slip in unvetted.
-- **Never deploy from this skill.** Use `wrangler deploy --dry-run` to validate config; a real `wrangler deploy` publishes to production Cloudflare.
-- **Nothing ships from here.** This skill leaves the tree uncommitted by design; hand back and let the normal git flow commit and push.
+- **A clean `npm audit` is not evidence a just-published version is safe.** `npm audit` only knows *disclosed* advisories, so a freshly-compromised release is invisible until someone files a GHSA — often days later. The cooldown and provenance checks (step 3) are what cover that blind spot. When the safe call is to wait out the cooldown, waiting *is* the deliverable — not a half-finished pass.
+- **Never deploy from this skill.** Use `wrangler deploy --dry-run` to validate config; a real `wrangler deploy` publishes to production Cloudflare. The skill also leaves the tree uncommitted by design — hand back and let the normal git flow commit and push.
