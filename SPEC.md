@@ -46,8 +46,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 
 - **Default tool is Draw** on a blank document. If a saved drawing is restored on load, open
   in **Select** (a returning user is editing existing work, not starting a stroke).
-- **Draw → Select:** the active stroke is finished (no active path); the current selection is
-  kept, so the point just drawn can be immediately retyped or moved.
+- **Draw → Select:** the active stroke is finished (no active path); the draw anchor is carried
+  into the selection, so the point you were drawing from can be immediately retyped or moved.
 - **Select → Draw:** the selection is cleared. The next empty-canvas click starts a fresh path;
   to continue an existing path, click one of its endpoints.
 - Switching tools never creates an undo entry.
@@ -58,9 +58,16 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   a new path if there is none (or the active one is closed). The new point takes the brush type.
 - **1 / 2 / 3 → set the brush** for subsequent points. This never rewrites existing points —
   including the point just placed. (To retype it, switch to Select.)
-- **Drag any point → move it** (a drag is distinct from a click, so this is available while
-  drawing without ambiguity). A clean click, below the drag threshold, keeps its click meaning.
+- **The draw anchor** — the endpoint you extend from — is always highlighted and shows the
+  continuation arrow. It is a persistent state, distinct from any selection.
+- **Drag any point → move it** — a *transient* edit that preserves the draw anchor: the
+  highlight and arrow stay put, they never jump to the point being nudged. (A drag is distinct
+  from a click, so this is unambiguous while drawing; a click below the threshold keeps its
+  click meaning.) Exception: when nothing is being drawn, grabbing an *endpoint* starts drawing
+  from it (grabbing an interior point just moves it and stays not-drawing).
 - **Click a path endpoint → resume drawing** from that end (it becomes the active path/draw end).
+- **Hovering an endpoint of a path you're not drawing** previews the "draw from here" arrow (the
+  same affordance as switching draw ends), so it's clear a click will start drawing from it.
 - **Click the opposite endpoint of the active path** (3+ points) → **close** it into a loop by
   default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
   option flips which of the two is the default.
