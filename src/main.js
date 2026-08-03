@@ -94,7 +94,9 @@ const DRAG_THRESHOLD = 3; // screen px of movement that turns a click into a dra
 /* ------------------------------ Setup ----------------------------- */
 
 function getVar(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const allPoints = () => state.paths.flatMap((p) => p.points);
@@ -103,7 +105,8 @@ const allPoints = () => state.paths.flatMap((p) => p.points);
 // The selection is a *set* of points (each { path, i }), edited with the Select
 // tool. One point is the common case; two or more is a multi-selection.
 
-const isSelected = (path, i) => state.selection.some((s) => s.path === path && s.i === i);
+const isSelected = (path, i) =>
+  state.selection.some((s) => s.path === path && s.i === i);
 
 function selectSingle(path, i) {
   state.selection = [{ path, i }];
@@ -137,11 +140,15 @@ function setTool(tool) {
     // A selected open-path endpoint *is* a deliberate pick, so start drawing from
     // it; anything else (interior, closed, or multi) starts fresh.
     const sel = state.selection.length === 1 ? state.selection[0] : null;
-    const endpoint = sel && !sel.path.closed && (sel.i === 0 || sel.i === sel.path.points.length - 1);
+    const endpoint =
+      sel &&
+      !sel.path.closed &&
+      (sel.i === 0 || sel.i === sel.path.points.length - 1);
     state.tool = "draw";
     clearSelection(); // Draw highlights the anchor, not a selection
     state.activePath = endpoint ? sel.path : null;
-    state.drawEnd = endpoint && sel.i === 0 && sel.path.points.length > 1 ? "start" : "end";
+    state.drawEnd =
+      endpoint && sel.i === 0 && sel.path.points.length > 1 ? "start" : "end";
   }
   state.dragging = null;
   state.marquee = null;
@@ -164,7 +171,8 @@ function resize() {
 // Preload the demo only when explicitly requested — via the dev:demo server
 // (VITE_START_DEMO) or a ?demo URL param — so the app otherwise opens blank.
 const wantDemo =
-  import.meta.env.VITE_START_DEMO === "true" || new URLSearchParams(location.search).has("demo");
+  import.meta.env.VITE_START_DEMO === "true" ||
+  new URLSearchParams(location.search).has("demo");
 
 // Track the canvas's real size. This also handles the first layout, which in
 // Vite dev happens *after* this module runs (CSS is injected via JS), so we
@@ -212,7 +220,8 @@ function hitTest(world) {
 // end (Pen tool only) — join/close/switch are offered relative to this anchor.
 function drawAnchor() {
   const a = state.activePath;
-  if (state.tool !== "draw" || !a || a.closed || a.points.length === 0) return null;
+  if (state.tool !== "draw" || !a || a.closed || a.points.length === 0)
+    return null;
   const i = state.drawEnd === "start" ? 0 : a.points.length - 1;
   return { path: a, i };
 }
@@ -269,7 +278,10 @@ const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
 // A strand is any of line (order 1), quadratic (2) or cubic (3); validate
 // whichever control points it carries.
 const strandOk = (s) =>
-  isFinitePt(s.start) && isFinitePt(s.end) && (!s.c1 || isFinitePt(s.c1)) && (!s.c2 || isFinitePt(s.c2));
+  isFinitePt(s.start) &&
+  isFinitePt(s.end) &&
+  (!s.c1 || isFinitePt(s.c1)) &&
+  (!s.c2 || isFinitePt(s.c2));
 
 // Solve one path into bezier strands. { strands, error } — error is true when
 // spiro can't converge (e.g. coincident points produce NaN control points).
@@ -304,7 +316,14 @@ function solvePath(points, closed) {
       last = { x, y };
     },
     cubicTo(x1, y1, x2, y2, x, y) {
-      strands.push({ order: 3, start: last, c1: { x: x1, y: y1 }, c2: { x: x2, y: y2 }, end: { x, y }, seg });
+      strands.push({
+        order: 3,
+        start: last,
+        c1: { x: x1, y: y1 },
+        c2: { x: x2, y: y2 },
+        end: { x, y },
+        seg,
+      });
       last = { x, y };
     },
   };
@@ -314,7 +333,8 @@ function solvePath(points, closed) {
     console.warn("spiro solve failed:", err);
     return { strands: [], error: true };
   }
-  if (!strands.length || !strands.every(strandOk)) return { strands: [], error: true };
+  if (!strands.length || !strands.every(strandOk))
+    return { strands: [], error: true };
   return { strands, error: false };
 }
 
@@ -334,17 +354,32 @@ function strandEdges(s) {
 function strandAt(s, t) {
   const u = 1 - t;
   if (s.order === 3) {
-    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-    return { x: a * s.start.x + b * s.c1.x + c * s.c2.x + d * s.end.x, y: a * s.start.y + b * s.c1.y + c * s.c2.y + d * s.end.y };
+    const a = u * u * u,
+      b = 3 * u * u * t,
+      c = 3 * u * t * t,
+      d = t * t * t;
+    return {
+      x: a * s.start.x + b * s.c1.x + c * s.c2.x + d * s.end.x,
+      y: a * s.start.y + b * s.c1.y + c * s.c2.y + d * s.end.y,
+    };
   }
-  const a = u * u, b = 2 * u * t, c = t * t; // quadratic
-  return { x: a * s.start.x + b * s.c1.x + c * s.end.x, y: a * s.start.y + b * s.c1.y + c * s.end.y };
+  const a = u * u,
+    b = 2 * u * t,
+    c = t * t; // quadratic
+  return {
+    x: a * s.start.x + b * s.c1.x + c * s.end.x,
+    y: a * s.start.y + b * s.c1.y + c * s.end.y,
+  };
 }
 // Distance from point p to segment ab, plus the clamped parameter t. Screen space.
 function projToSeg(p, a, b) {
-  const abx = b.x - a.x, aby = b.y - a.y;
+  const abx = b.x - a.x,
+    aby = b.y - a.y;
   const len2 = abx * abx + aby * aby || 1e-9;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2));
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2),
+  );
   return { d: Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby)), t };
 }
 
@@ -361,7 +396,13 @@ function curveHit(screen) {
         const bs = worldToScreen(b.x, b.y);
         const { d, t } = projToSeg(screen, as, bs);
         if (d <= INSERT_THRESHOLD && (!best || d < best.d)) {
-          best = { d, path, seg: s.seg, index: s.seg + 1, world: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) } };
+          best = {
+            d,
+            path,
+            seg: s.seg,
+            index: s.seg + 1,
+            world: { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) },
+          };
         }
       }
     }
@@ -377,11 +418,21 @@ function render() {
   // Clear in device space, then draw everything in world space.
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.x, dpr * view.y);
+  ctx.setTransform(
+    dpr * view.scale,
+    0,
+    0,
+    dpr * view.scale,
+    dpr * view.x,
+    dpr * view.y,
+  );
 
   drawGrid();
 
-  const solved = state.paths.map((path) => ({ path, ...solvePath(path.points, path.closed) }));
+  const solved = state.paths.map((path) => ({
+    path,
+    ...solvePath(path.points, path.closed),
+  }));
   let anyError = false;
   let activeStrands = null;
 
@@ -413,8 +464,12 @@ function render() {
   // Aggregate notice across all paths.
   if (allPoints().length === 0) state.notice = null;
   else if (anyError)
-    state.notice = { text: "Couldn't solve a spline. Try moving its points apart.", kind: "warn" };
-  else if (state.activePath) state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
+    state.notice = {
+      text: "Couldn't solve a spline. Try moving its points apart.",
+      kind: "warn",
+    };
+  else if (state.activePath)
+    state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
   else state.notice = null;
 
   updateStatus();
@@ -443,8 +498,10 @@ function updateToolButtons() {
 // tracks pan/zoom like the rest of the scene.
 function drawMarquee() {
   const { a, b } = state.marquee;
-  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
-  const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+  const x = Math.min(a.x, b.x),
+    y = Math.min(a.y, b.y);
+  const w = Math.abs(a.x - b.x),
+    h = Math.abs(a.y - b.y);
   const s = 1 / view.scale;
   ctx.fillStyle = getVar("--accent");
   ctx.globalAlpha = 0.08;
@@ -501,7 +558,10 @@ function drawPolygon(path) {
   ctx.lineWidth = 1 / view.scale;
   ctx.setLineDash([4 / view.scale, 4 / view.scale]);
   ctx.beginPath();
-  path.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  path.points.forEach((p, i) => {
+    if (i) ctx.lineTo(p.x, p.y);
+    else ctx.moveTo(p.x, p.y);
+  });
   if (path.closed) ctx.closePath();
   ctx.stroke();
   ctx.setLineDash([]);
@@ -617,7 +677,8 @@ function drawConnectLine() {
   const s = 1 / view.scale;
   const from = active.points[anchor.i];
   const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
-  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
+  const to =
+    hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
   ctx.strokeStyle = getVar("--accent");
   ctx.lineWidth = 1.5 * s;
   ctx.beginPath();
@@ -643,12 +704,17 @@ function drawConnectMarkers(strands) {
     ctx.beginPath();
     ctx.arc(at.x, at.y, 7 * s, 0, Math.PI * 2);
     ctx.stroke();
-    drawEndArrow(strands, state.drawEnd === "start" ? "end" : "start", "--accent");
+    drawEndArrow(
+      strands,
+      state.drawEnd === "start" ? "end" : "start",
+      "--accent",
+    );
     return;
   }
 
   const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
-  const to = hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
+  const to =
+    hc.kind === "close" ? active.points[opposite] : hc.path.points[hc.i];
   ctx.beginPath();
   ctx.arc(to.x, to.y, 7 * s, 0, Math.PI * 2);
   ctx.stroke();
@@ -669,8 +735,10 @@ function drawCutPreview() {
   for (const s of strands) {
     if (s.seg !== seg) continue;
     ctx.moveTo(s.start.x, s.start.y);
-    if (s.order === 3) ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.end.x, s.end.y);
-    else if (s.order === 2) ctx.quadraticCurveTo(s.c1.x, s.c1.y, s.end.x, s.end.y);
+    if (s.order === 3)
+      ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.end.x, s.end.y);
+    else if (s.order === 2)
+      ctx.quadraticCurveTo(s.c1.x, s.c1.y, s.end.x, s.end.y);
     else ctx.lineTo(s.end.x, s.end.y);
   }
   ctx.stroke();
@@ -706,7 +774,12 @@ function resetView() {
 function pointBounds(pts) {
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
-  return { minx: Math.min(...xs), maxx: Math.max(...xs), miny: Math.min(...ys), maxy: Math.max(...ys) };
+  return {
+    minx: Math.min(...xs),
+    maxx: Math.max(...xs),
+    miny: Math.min(...ys),
+    maxy: Math.max(...ys),
+  };
 }
 
 function updateViewLabel() {
@@ -737,12 +810,17 @@ function refreshCursor() {
   if (name === currentCursor) return;
   currentCursor = name;
   canvas.style.cursor =
-    name === "pen" ? PEN_CURSOR
-    : name === "insert" ? INSERT_CURSOR
-    : name === "cut" ? CUT_CURSOR
-    : name === "trash" ? TRASH_CURSOR
-    : name === "select" ? SELECT_CURSOR
-    : name;
+    name === "pen"
+      ? PEN_CURSOR
+      : name === "insert"
+        ? INSERT_CURSOR
+        : name === "cut"
+          ? CUT_CURSOR
+          : name === "trash"
+            ? TRASH_CURSOR
+            : name === "select"
+              ? SELECT_CURSOR
+              : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
@@ -789,7 +867,8 @@ function updateStatus() {
     : "Sets the type for new points.";
   // Plain-language description of the active type (unless hovering a segment).
   if (!hoverType) {
-    document.getElementById("type-desc").textContent = TYPE_DESC[state.activeType] ?? "";
+    document.getElementById("type-desc").textContent =
+      TYPE_DESC[state.activeType] ?? "";
   }
 }
 
@@ -798,10 +877,12 @@ function updatePathControls() {
   // drawing an open spline with 2+ points (two ends to choose between). Its
   // tooltip names the end a click would switch to.
   const a = state.activePath;
-  const usable = state.tool === "draw" && a && !a.closed && a.points.length >= 2;
+  const usable =
+    state.tool === "draw" && a && !a.closed && a.points.length >= 2;
   drawEndBtn.hidden = !usable;
   if (usable) {
-    drawEndBtn.title = state.drawEnd === "end" ? "Draw from the start" : "Draw from the end";
+    drawEndBtn.title =
+      state.drawEnd === "end" ? "Draw from the start" : "Draw from the end";
   }
 }
 
@@ -816,7 +897,9 @@ function updateNotice() {
 
 // Re-render when the OS switches between light and dark so the canvas (which
 // reads its colours from CSS variables) picks up the new theme immediately.
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+window
+  .matchMedia("(prefers-color-scheme: dark)")
+  .addEventListener("change", render);
 
 /* ------------------------- Persistence ---------------------------- */
 // Silently auto-save the current drawing to localStorage so it survives a
@@ -859,7 +942,7 @@ function loadSaved() {
 // establishes history[0] and re-saves (a no-op write for the restored case).
 function restoreSaved() {
   const saved = loadSaved();
-  if (saved && saved.length) {
+  if (saved?.length) {
     state.paths = saved;
     state.activePath = null;
     clearSelection();
@@ -898,7 +981,10 @@ function commit() {
 
 function restore(entry) {
   // Keep the *current* selection across undo/redo by re-binding it by index.
-  const selRefs = state.selection.map((s) => ({ pathIdx: state.paths.indexOf(s.path), i: s.i }));
+  const selRefs = state.selection.map((s) => ({
+    pathIdx: state.paths.indexOf(s.path),
+    i: s.i,
+  }));
 
   state.paths = JSON.parse(entry.snap);
   state.dragging = null;
@@ -908,12 +994,18 @@ function restore(entry) {
   // Restore the draw anchor from the entry's own recorded index/end — not by
   // remapping the current activePath, whose index can have shifted since (e.g. a
   // join removes a path, sliding every later path's index down by one).
-  state.activePath = entry.activeIdx >= 0 && entry.activeIdx < state.paths.length ? state.paths[entry.activeIdx] : null;
+  state.activePath =
+    entry.activeIdx >= 0 && entry.activeIdx < state.paths.length
+      ? state.paths[entry.activeIdx]
+      : null;
   state.drawEnd = entry.drawEnd;
 
   state.selection = [];
   for (const r of selRefs) {
-    const path = r.pathIdx >= 0 && r.pathIdx < state.paths.length ? state.paths[r.pathIdx] : null;
+    const path =
+      r.pathIdx >= 0 && r.pathIdx < state.paths.length
+        ? state.paths[r.pathIdx]
+        : null;
     if (path && r.i >= 0 && r.i < path.points.length) {
       state.selection.push({ path, i: r.i });
     }
@@ -961,7 +1053,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const hit = hitTest(world);
 
   // The active tool decides what the press means; capture/refresh/render is shared.
-  if (state.tool === "draw") onDrawPointerDown(e, world, hit);
+  if (state.tool === "draw") onDrawPointerDown(world, hit);
   else onSelectPointerDown(e, world, hit);
 
   canvas.setPointerCapture(e.pointerId);
@@ -972,11 +1064,12 @@ canvas.addEventListener("pointerdown", (e) => {
 // DRAW: create and extend paths. The highlight + arrow track the draw anchor
 // (the endpoint we extend from), never the point you happen to press — so
 // nudging a point is a transient edit that doesn't disturb where you're drawing.
-function onDrawPointerDown(e, world, hit) {
+function onDrawPointerDown(world, hit) {
   if (hit) {
     // Arm a drag on the pressed point; defer its click action to pointerup so a
     // drag moves the point while a clean click still resumes/closes/joins.
-    const isEndpoint = !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1);
+    const isEndpoint =
+      !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1);
     state.dragging = { path: hit.path, i: hit.i };
     dragLast = world;
     drawPress = { path: hit.path, i: hit.i, isEndpoint };
@@ -991,7 +1084,11 @@ function onDrawPointerDown(e, world, hit) {
   }
   if (insert) {
     // Insert a point into the curve under the cursor (open or closed path).
-    insert.path.points.splice(insert.index, 0, { x: insert.world.x, y: insert.world.y, type: state.activeType });
+    insert.path.points.splice(insert.index, 0, {
+      x: insert.world.x,
+      y: insert.world.y,
+      type: state.activeType,
+    });
     state.dragging = { path: insert.path, i: insert.index };
     dragLast = world;
     return;
@@ -1048,7 +1145,8 @@ function drawClickAction(hit) {
   if (role) {
     if (role.kind === "close") closeActive();
     else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
-    else if (role.kind === "drawFrom") drawFromEndpoint(hit); // ⌥: draw from it, don't join
+    else if (role.kind === "drawFrom")
+      drawFromEndpoint(hit); // ⌥: draw from it, don't join
     else connectTo(hit);
     return;
   }
@@ -1059,7 +1157,10 @@ function drawClickAction(hit) {
     deletePointAt(hit.path, hit.i);
     return;
   }
-  if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+  if (
+    !hit.path.closed &&
+    (hit.i === 0 || hit.i === hit.path.points.length - 1)
+  ) {
     drawFromEndpoint(hit);
   }
 }
@@ -1108,15 +1209,27 @@ canvas.addEventListener("pointermove", (e) => {
     // Ignore sub-threshold jitter so a click stays a click (this is how a Draw
     // point-press decides between "move the point" and "resume/close/join").
     if (!pointerMoved) {
-      if (Math.hypot(lastMouse.x - pressScreen.x, lastMouse.y - pressScreen.y) < DRAG_THRESHOLD) return;
+      if (
+        Math.hypot(lastMouse.x - pressScreen.x, lastMouse.y - pressScreen.y) <
+        DRAG_THRESHOLD
+      )
+        return;
       pointerMoved = true;
       state.hoverConnect = null; // it's a drag, not a click-to-connect
       // With nothing being drawn, grabbing an endpoint starts drawing from it
       // (so you can reposition it and keep going). Grabbing an interior point,
       // or dragging while already drawing, leaves the anchor untouched.
-      if (state.tool === "draw" && drawPress && drawPress.isEndpoint && !drawAnchor()) {
+      if (
+        state.tool === "draw" &&
+        drawPress &&
+        drawPress.isEndpoint &&
+        !drawAnchor()
+      ) {
         state.activePath = drawPress.path;
-        state.drawEnd = drawPress.i === 0 && drawPress.path.points.length > 1 ? "start" : "end";
+        state.drawEnd =
+          drawPress.i === 0 && drawPress.path.points.length > 1
+            ? "start"
+            : "end";
       }
       dragLast = screenToWorld(lastMouse.x, lastMouse.y); // start the delta from here — no jump
       render();
@@ -1145,8 +1258,10 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 const sameHover = (a, b) =>
-  (!a && !b) || (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
-const samePt = (a, b) => (!a && !b) || (a && b && a.path === b.path && a.i === b.i);
+  (!a && !b) ||
+  (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
+const samePt = (a, b) =>
+  (!a && !b) || (a && b && a.path === b.path && a.i === b.i);
 
 // Recompute the Draw hover affordances: which endpoint a click would join/close/
 // switch to (hoverConnect), and — for an endpoint of a path we're not currently
@@ -1161,17 +1276,28 @@ function updateHoverConnect() {
       const role = hit && endpointRole(hit);
       // drawFrom previews as the "draw from here" arrow, like a plain resume;
       // the others (close/switch/join) show their own connect markers.
-      if (role && role.kind === "drawFrom") hoverDraw = { path: hit.path, i: hit.i };
+      if (role && role.kind === "drawFrom")
+        hoverDraw = { path: hit.path, i: hit.i };
       else if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
     }
     // A free endpoint that isn't a join/close/switch target and isn't the current
     // anchor: a click there starts/resumes drawing, previewed with the arrow.
-    if (!hover && !hoverDraw && hit && !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+    if (
+      !hover &&
+      !hoverDraw &&
+      hit &&
+      !hit.path.closed &&
+      (hit.i === 0 || hit.i === hit.path.points.length - 1)
+    ) {
       const a = drawAnchor();
-      if (!a || a.path !== hit.path || a.i !== hit.i) hoverDraw = { path: hit.path, i: hit.i };
+      if (!a || a.path !== hit.path || a.i !== hit.i)
+        hoverDraw = { path: hit.path, i: hit.i };
     }
   }
-  if (!sameHover(hover, state.hoverConnect) || !samePt(hoverDraw, state.hoverDraw)) {
+  if (
+    !sameHover(hover, state.hoverConnect) ||
+    !samePt(hoverDraw, state.hoverDraw)
+  ) {
     state.hoverConnect = hover;
     state.hoverDraw = hoverDraw;
     render();
@@ -1185,7 +1311,12 @@ const sameCut = (a, b) =>
 // and the cursor is over a curve (not a point), so it also runs on ⌥ changes.
 function updateHoverCut() {
   let cut = null;
-  if (state.tool === "draw" && altHeld && !state.dragging && !hitTest(screenToWorld(lastMouse.x, lastMouse.y))) {
+  if (
+    state.tool === "draw" &&
+    altHeld &&
+    !state.dragging &&
+    !hitTest(screenToWorld(lastMouse.x, lastMouse.y))
+  ) {
     const c = curveHit(lastMouse);
     if (c) cut = { path: c.path, seg: c.seg };
   }
@@ -1258,19 +1389,23 @@ canvas.addEventListener("dblclick", (e) => {
 // Selection isn't part of the document, so this never touches history.
 function finishMarquee() {
   const { a, b, additive } = state.marquee;
-  const minx = Math.min(a.x, b.x), maxx = Math.max(a.x, b.x);
-  const miny = Math.min(a.y, b.y), maxy = Math.max(a.y, b.y);
+  const minx = Math.min(a.x, b.x),
+    maxx = Math.max(a.x, b.x);
+  const miny = Math.min(a.y, b.y),
+    maxy = Math.max(a.y, b.y);
   const moved = maxx - minx > 0.01 || maxy - miny > 0.01;
   const inside = [];
   if (moved) {
     for (const path of state.paths) {
       path.points.forEach((p, i) => {
-        if (p.x >= minx && p.x <= maxx && p.y >= miny && p.y <= maxy) inside.push({ path, i });
+        if (p.x >= minx && p.x <= maxx && p.y >= miny && p.y <= maxy)
+          inside.push({ path, i });
       });
     }
   }
   if (additive) {
-    for (const s of inside) if (!isSelected(s.path, s.i)) state.selection.push(s);
+    for (const s of inside)
+      if (!isSelected(s.path, s.i)) state.selection.push(s);
   } else {
     state.selection = inside;
   }
@@ -1293,7 +1428,7 @@ canvas.addEventListener(
       render();
     }
   },
-  { passive: false }
+  { passive: false },
 );
 
 window.addEventListener("keydown", (e) => {
@@ -1320,7 +1455,9 @@ window.addEventListener("keydown", (e) => {
     // then override with every point across all paths.
     e.preventDefault();
     setTool("select");
-    state.selection = state.paths.flatMap((p) => p.points.map((_, i) => ({ path: p, i })));
+    state.selection = state.paths.flatMap((p) =>
+      p.points.map((_, i) => ({ path: p, i })),
+    );
     render();
     return;
   }
@@ -1334,14 +1471,17 @@ window.addEventListener("keydown", (e) => {
       render();
     }
   } else if (e.key === "d" || e.key === "D") {
-    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    if (document.activeElement?.tagName === "BUTTON")
+      document.activeElement.blur();
     setTool("draw");
   } else if (e.key === "a" || e.key === "A") {
     // Plain A picks the Select tool (⌘/Ctrl+A — select all — is handled above).
-    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    if (document.activeElement?.tagName === "BUTTON")
+      document.activeElement.blur();
     setTool("select");
   } else if (e.key === " ") {
-    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    if (document.activeElement?.tagName === "BUTTON")
+      document.activeElement.blur();
     e.preventDefault();
     spaceHeld = true;
     refreshCursor();
@@ -1401,11 +1541,15 @@ function connectTo(hit) {
   const clickedHead = hit.i === 0;
   if (state.drawEnd === "end") {
     // Append after our tail; clicked endpoint must come first.
-    const seq = clickedHead ? other.points.slice() : other.points.slice().reverse();
+    const seq = clickedHead
+      ? other.points.slice()
+      : other.points.slice().reverse();
     active.points = active.points.concat(seq);
   } else {
     // Prepend before our head; clicked endpoint must come last.
-    const seq = clickedHead ? other.points.slice().reverse() : other.points.slice();
+    const seq = clickedHead
+      ? other.points.slice().reverse()
+      : other.points.slice();
     active.points = seq.concat(active.points);
   }
   state.paths.splice(state.paths.indexOf(other), 1);
@@ -1520,7 +1664,11 @@ function loadDemo() {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     const rad = i % 2 === 0 ? r : r * 0.55;
-    points.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad, type: "g2" });
+    points.push({
+      x: cx + Math.cos(a) * rad,
+      y: cy + Math.sin(a) * rad,
+      type: "g2",
+    });
   }
   state.paths = [{ points, closed: true }];
   state.activePath = null;
@@ -1555,7 +1703,7 @@ function toSvgSubpath(strands, closed) {
       d += ` L ${fmt(s.end.x)} ${fmt(s.end.y)}`;
     }
   }
-  return closed ? d + " Z" : d;
+  return closed ? `${d} Z` : d;
 }
 
 function exportSvg() {
@@ -1617,7 +1765,9 @@ connectDefaultToggle.addEventListener("change", (e) => {
   refreshCursor();
 });
 // The ⇆ button swaps which end of the active spline new points extend from.
-drawEndBtn.addEventListener("click", () => setDrawEnd(state.drawEnd === "end" ? "start" : "end"));
+drawEndBtn.addEventListener("click", () =>
+  setDrawEnd(state.drawEnd === "end" ? "start" : "end"),
+);
 document.getElementById("tool-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) setTool(b.dataset.tool);
@@ -1627,12 +1777,16 @@ document.getElementById("export-btn").addEventListener("click", exportSvg);
 
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
-document.getElementById("zoom-in").addEventListener("click", () =>
-  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2)
-);
-document.getElementById("zoom-out").addEventListener("click", () =>
-  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2)
-);
+document
+  .getElementById("zoom-in")
+  .addEventListener("click", () =>
+    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2),
+  );
+document
+  .getElementById("zoom-out")
+  .addEventListener("click", () =>
+    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
+  );
 zoomLabel.addEventListener("click", resetView);
 
 // Initial sizing + demo are driven by the ResizeObserver above, which fires

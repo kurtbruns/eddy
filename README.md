@@ -74,6 +74,21 @@ endpoint while drawing. The **Connect by default** option controls whether a
 plain click on a free endpoint connects (closes your own path / joins another)
 or just moves the pen there — ⌥ always does the opposite.
 
+## Development
+
+Formatting and linting are handled by [Biome](https://biomejs.dev):
+
+```bash
+npm run format   # format all files in place
+npm run lint     # report lint problems
+npm run check    # format + lint + organize imports, applying safe fixes
+npm run ci       # verify formatting and lint without writing (used in CI)
+```
+
+For format-on-save, install the Biome editor extension (e.g. the
+[VS Code extension](https://biomejs.dev/reference/vscode/)) and set Biome as the
+default formatter — it reads `biome.json` automatically.
+
 ## How it works
 
 The document is a list of paths, each a plain array of points `{ x, y, type }`.
