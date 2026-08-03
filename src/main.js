@@ -883,27 +883,20 @@ function updatePathControls() {
 }
 
 /* ------------------------------- Tips ----------------------------- */
-// Onboarding hints, shown one at a time in the top-center banner and each
-// dismissible via its ×. A dismissal is remembered in localStorage, so a tip
-// retires for good once learned (until "Reset tips" in the How-to-use panel).
-// Ordered by priority: the first undismissed tip whose context currently holds
-// is the one shown — so a given moment surfaces at most one, never a stack.
+// Onboarding hints in the top-center banner, each dismissible via its × and
+// remembered in localStorage so a tip retires for good once learned (until
+// "Reset tips" in the How-to-use panel). The list is priority-ordered and only
+// the first undismissed tip whose context holds is shown — but we deliberately
+// ship a single, high-value one: ⌥ (Option) is the pen's hidden modifier —
+// ⌥-click to delete a point, cut the curve, or draw from an endpoint — and
+// nothing else in the UI reveals it. It waits for a real curve to act on, and
+// the scissors/trash cursors then teach the specifics once the user holds ⌥.
 const TIPS_KEY = "eddy:dismissedTips";
 const TIPS = [
   {
-    id: "esc-to-finish",
-    text: "Press Esc to finish this spline.",
-    when: () => !!state.activePath,
-  },
-  {
-    id: "join-endpoints",
-    text: "Click another spline's endpoint to join them.",
-    when: () => !!state.activePath && state.paths.length >= 2,
-  },
-  {
-    id: "reshape",
-    text: "Drag a point to reshape · ⌥-click to remove it.",
-    when: () => !state.activePath && allPoints().length >= 1,
+    id: "option-modifier",
+    text: "Hold ⌥ (Option) to change what the pen does — the cursor shows the alternate action.",
+    when: () => state.tool === "draw" && allPoints().length >= 2,
   },
 ];
 
