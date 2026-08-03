@@ -71,12 +71,12 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 - **Click a path endpoint → resume drawing** from that end (it becomes the active path/draw end).
 - **Hovering an endpoint of a path you're not drawing** previews the "draw from here" arrow (the
   same affordance as switching draw ends), so it's clear a click will start drawing from it.
-- **Click the opposite endpoint of the active path** (3+ points) → **close** it into a loop by
-  default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
-  option flips which of the two is the default.
-- **Click another open path's free endpoint** (while drawing) → **join** the two paths into one;
-  drawing continues from the far end of the merged path. With ⌥, **draw from** that endpoint
-  instead of joining (⌥ consistently means "just move my pen here, don't perform the connect").
+- **Click a free endpoint → connect** (the default). Clicking the active path's **opposite end**
+  (3+ points) **closes** it into a loop; clicking **another open path's** free endpoint **joins**
+  the two into one (drawing continues from the far end of the merged path). With ⌥ held, the
+  action inverts to "just move my pen to this endpoint" — **switch** the draw end (own path) or
+  **draw from** that endpoint (another path), without connecting. A single **"Connect by default"**
+  option governs both cases; turning it off swaps which action ⌥ selects.
 - **Click the curve → insert a point** into that segment.
 - **⌥-click the curve → cut** it: opening a closed loop into one open path, or splitting an open
   path into two at that segment.
@@ -86,7 +86,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   anchor). Every *other* endpoint keeps its connect / draw-from behavior, so ⌥ there still means
   "move my pen here" — the anchor is the one endpoint ⌥ deletes. (⌥ over a deletable point shows a
   trash cursor. To delete some other endpoint, use Select.)
-- **Draw from** control (start/end): choose which end of the active open path new points extend.
+- **Draw-end swap** (⇆, in the edit toolbar while drawing an open 2+ point path): flip which end
+  of the active spline new points extend from.
 - **Continuation arrow** is shown at the active draw end, indicating where the next point attaches.
 - **Esc** finishes the active stroke (clears the active path); the next empty click starts new.
 

@@ -48,16 +48,9 @@
           <label class="check">
             <input type="checkbox" id="polygon-toggle" /> Show control polygon
           </label>
-          <label class="check">
-            <input type="checkbox" id="close-default-toggle" checked /> Close path by default
+          <label class="check" title="Clicking a free endpoint closes or joins the path; ⌥ just moves the pen there">
+            <input type="checkbox" id="connect-default-toggle" checked /> Connect by default
           </label>
-          <div class="field" id="draw-end-field" hidden>
-            <span class="field-label">Draw from</span>
-            <div class="type-seg" id="draw-end-seg">
-              <button data-end="start" title="Draw from the start (first point)">Start</button>
-              <button data-end="end" title="Draw from the end (last point)">End</button>
-            </div>
-          </div>
         </section>
 
         <section>
@@ -106,7 +99,14 @@
         <div class="canvas-toolbar" id="edit-controls">
           <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
           <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
-          <span class="tb-divider"></span>
+          <span class="tb-divider" id="edit-divider"></span>
+          <button id="draw-end-btn" title="Draw from the other end" aria-label="Draw from the other end" hidden>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9h14M14 5l4 4-4 4" />
+              <path d="M20 15H6M10 19l-4-4 4-4" />
+            </svg>
+          </button>
           <button id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

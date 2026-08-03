@@ -50,9 +50,9 @@ const noticeEl = document.getElementById("notice");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
-const closeDefaultToggle = document.getElementById("close-default-toggle");
-const drawEndField = document.getElementById("draw-end-field");
-const drawEndSeg = document.getElementById("draw-end-seg");
+const connectDefaultToggle = document.getElementById("connect-default-toggle");
+const drawEndBtn = document.getElementById("draw-end-btn");
+const editDivider = document.getElementById("edit-divider");
 const zoomLabel = document.getElementById("zoom-reset");
 const emptyHintEl = document.getElementById("empty-hint");
 
@@ -68,7 +68,7 @@ const state = {
   selection: [], // [{ path, i }] — the set of selected points (Select tool)
   activeType: "g2", // knot type given to newly drawn points (the Pen brush)
   showPolygon: false,
-  closeByDefault: true, // clicking the opposite endpoint closes; ⌥ draws from it instead
+  connectByDefault: true, // clicking a free endpoint closes/joins; ⌥ draws from it instead
   dragging: null, // { path, i } being dragged, or null
   marquee: null, // { a, b } world-space rubber-band rect while shift-dragging, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
@@ -223,9 +223,11 @@ function drawAnchor() {
 //  - "connect"  → a free endpoint of another open spline (merges the two)
 //  - "drawFrom" → a free endpoint of another open spline, but draw from it instead of joining
 //  - null       → not a valid target (normal select/drag)
-// Only endpoints of open paths qualify; a closed loop has no free ends. ⌥ is a
-// consistent "just move my pen to this endpoint" modifier: it turns close→switch
-// on the opposite end, and join→drawFrom on another spline's end.
+// Only endpoints of open paths qualify; a closed loop has no free ends. One
+// setting, "connect by default", governs both cases: clicking a free endpoint
+// connects (closes your own path, or joins another), and ⌥ inverts that to "just
+// move my pen to this endpoint" (switch to that end, or draw from another
+// spline's end). Turning the setting off swaps which of the two ⌥ selects.
 function endpointRole(hit) {
   const anchor = drawAnchor();
   if (!anchor) return null;
@@ -234,12 +236,13 @@ function endpointRole(hit) {
   if (path.closed) return null;
   const isEndpoint = i === 0 || i === path.points.length - 1;
   if (!isEndpoint) return null;
+  const connect = state.connectByDefault !== altHeld; // default action vs. its ⌥ inverse
   if (path === active) {
     const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
     if (i !== opposite || active.points.length < 3) return null;
-    return { kind: state.closeByDefault !== altHeld ? "close" : "switch" };
+    return { kind: connect ? "close" : "switch" };
   }
-  return { kind: altHeld ? "drawFrom" : "connect" };
+  return { kind: connect ? "connect" : "drawFrom" };
 }
 
 // A point that isn't a free endpoint of an open path. Closed loops have no free
@@ -424,6 +427,9 @@ function render() {
   // enabled when something is selected.
   deleteBtn.hidden = state.tool !== "select";
   deleteBtn.disabled = state.selection.length === 0;
+  // The divider only earns its place when a button follows it (⇆ in Draw, or
+  // Delete in Select).
+  editDivider.hidden = deleteBtn.hidden && drawEndBtn.hidden;
 }
 
 // Reflect the active tool on the bottom-center switcher.
@@ -788,15 +794,14 @@ function updateStatus() {
 }
 
 function updatePathControls() {
-  // The "Draw from" toggle only applies to an open active spline with 2+ points;
-  // hide it entirely otherwise, and highlight whichever end we're extending.
+  // The draw-end swap (⇆) lives in the edit toolbar; it only applies while
+  // drawing an open spline with 2+ points (two ends to choose between). Its
+  // tooltip names the end a click would switch to.
   const a = state.activePath;
-  const usable = a && !a.closed && a.points.length >= 2;
-  drawEndField.hidden = !usable;
+  const usable = state.tool === "draw" && a && !a.closed && a.points.length >= 2;
+  drawEndBtn.hidden = !usable;
   if (usable) {
-    drawEndSeg.querySelectorAll("button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.end === state.drawEnd);
-    });
+    drawEndBtn.title = state.drawEnd === "end" ? "Draw from the start" : "Draw from the end";
   }
 }
 
@@ -1146,7 +1151,7 @@ const samePt = (a, b) => (!a && !b) || (a && b && a.path === b.path && a.i === b
 // Recompute the Draw hover affordances: which endpoint a click would join/close/
 // switch to (hoverConnect), and — for an endpoint of a path we're not currently
 // drawing — the "draw from here" endpoint (hoverDraw, #3). Depends on ⌥ and
-// "close by default", so it also runs on ⌥ changes.
+// "connect by default", so it also runs on ⌥ changes.
 function updateHoverConnect() {
   let hover = null;
   let hoverDraw = null;
@@ -1600,15 +1605,13 @@ document.getElementById("polygon-toggle").addEventListener("change", (e) => {
   state.showPolygon = e.target.checked;
   render();
 });
-closeDefaultToggle.addEventListener("change", (e) => {
-  state.closeByDefault = e.target.checked;
+connectDefaultToggle.addEventListener("change", (e) => {
+  state.connectByDefault = e.target.checked;
   updateHoverConnect(); // the pending action under the cursor may have flipped
   refreshCursor();
 });
-drawEndSeg.addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b) setDrawEnd(b.dataset.end);
-});
+// The ⇆ button swaps which end of the active spline new points extend from.
+drawEndBtn.addEventListener("click", () => setDrawEnd(state.drawEnd === "end" ? "start" : "end"));
 document.getElementById("tool-seg").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) setTool(b.dataset.tool);

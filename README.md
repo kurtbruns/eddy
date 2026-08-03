@@ -70,8 +70,9 @@ Each control point carries a continuity class, chosen with **1 / 2 / 3**:
 | 3   | Flowing | G4 — higher-order continuity; the curve flows through   |
 
 A path is **open** by default; close it into a loop by clicking its opposite
-endpoint while drawing. The **Close path by default** option controls whether a
-plain click on that endpoint closes the loop (or ⌥ does).
+endpoint while drawing. The **Connect by default** option controls whether a
+plain click on a free endpoint connects (closes your own path / joins another)
+or just moves the pen there — ⌥ always does the opposite.
 
 ## How it works
 
