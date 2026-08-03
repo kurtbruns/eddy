@@ -48,8 +48,9 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   in **Select** (a returning user is editing existing work, not starting a stroke).
 - **Draw → Select:** the active stroke is finished (no active path); the draw anchor is carried
   into the selection, so the point you were drawing from can be immediately retyped or moved.
-- **Select → Draw:** the selection is cleared. The next empty-canvas click starts a fresh path;
-  to continue an existing path, click one of its endpoints.
+- **Select → Draw:** if a single open-path endpoint is selected, drawing resumes from it (the
+  symmetric inverse of the handoff above); otherwise the selection is cleared and the next
+  empty-canvas click starts a fresh path (or click an endpoint to draw from it).
 - Switching tools never creates an undo entry.
 
 ## 4. Draw-mode gestures
@@ -72,7 +73,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
   option flips which of the two is the default.
 - **Click another open path's free endpoint** (while drawing) → **join** the two paths into one;
-  drawing continues from the far end of the merged path.
+  drawing continues from the far end of the merged path. With ⌥, **draw from** that endpoint
+  instead of joining (⌥ consistently means "just move my pen here, don't perform the connect").
 - **Click the curve → insert a point** into that segment.
 - **⌥-click the curve → cut** it: opening a closed loop into one open path, or splitting an open
   path into two at that segment.
@@ -152,7 +154,7 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 | ⌘/Ctrl + Z          | Undo                                               |
 | ⌘/Ctrl + ⇧Z / Y     | Redo                                               |
 | Space (hold) + drag | Pan                                                |
-| ⌥ (hold)            | Draw: cut over a curve; flip close ⇄ switch on the opposite endpoint |
+| ⌥ (hold)            | Draw: cut over a curve; flip close⇄switch (opposite end) and join⇄draw-from (another spline's end) |
 
 ## 12. Export
 

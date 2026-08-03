@@ -127,12 +127,18 @@ function setTool(tool) {
     const a = drawAnchor(); // computed while still in Draw
     state.tool = "select";
     state.selection = a ? [{ path: a.path, i: a.i }] : [];
+    state.activePath = null;
+    state.drawEnd = "end";
   } else {
+    // The symmetric inverse: if a single open-path endpoint is selected, start
+    // drawing from it; anything else (interior, closed, or multi) starts fresh.
+    const sel = state.selection.length === 1 ? state.selection[0] : null;
+    const endpoint = sel && !sel.path.closed && (sel.i === 0 || sel.i === sel.path.points.length - 1);
     state.tool = "draw";
     clearSelection(); // Draw highlights the anchor, not a selection
+    state.activePath = endpoint ? sel.path : null;
+    state.drawEnd = endpoint && sel.i === 0 && sel.path.points.length > 1 ? "start" : "end";
   }
-  state.activePath = null;
-  state.drawEnd = "end";
   state.dragging = null;
   state.marquee = null;
   isMarquee = false;
@@ -208,12 +214,14 @@ function drawAnchor() {
 }
 
 // Decide what clicking the point `hit` would do, given the current anchor:
-//  - "close"   → the endpoint opposite the anchor, joining the active path into a loop
-//  - "switch"  → the endpoint opposite the anchor, but draw from it instead of closing
-//  - "connect" → a free endpoint of another open spline (merges the two)
-//  - null      → not a valid target (normal select/drag)
-// Only endpoints of open paths qualify; a closed loop has no free ends. On the
-// opposite endpoint, "Close path by default" and ⌥ pick between close and switch.
+//  - "close"    → the endpoint opposite the anchor, joining the active path into a loop
+//  - "switch"   → the endpoint opposite the anchor, but draw from it instead of closing
+//  - "connect"  → a free endpoint of another open spline (merges the two)
+//  - "drawFrom" → a free endpoint of another open spline, but draw from it instead of joining
+//  - null       → not a valid target (normal select/drag)
+// Only endpoints of open paths qualify; a closed loop has no free ends. ⌥ is a
+// consistent "just move my pen to this endpoint" modifier: it turns close→switch
+// on the opposite end, and join→drawFrom on another spline's end.
 function endpointRole(hit) {
   const anchor = drawAnchor();
   if (!anchor) return null;
@@ -227,7 +235,7 @@ function endpointRole(hit) {
     if (i !== opposite || active.points.length < 3) return null;
     return { kind: state.closeByDefault !== altHeld ? "close" : "switch" };
   }
-  return { kind: "connect" };
+  return { kind: altHeld ? "drawFrom" : "connect" };
 }
 
 /* ----------------------------- Solve ------------------------------ */
@@ -1001,14 +1009,20 @@ function drawClickAction(hit) {
   if (role) {
     if (role.kind === "close") closeActive();
     else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
+    else if (role.kind === "drawFrom") drawFromEndpoint(hit); // ⌥: draw from it, don't join
     else connectTo(hit);
     return;
   }
   if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
-    state.activePath = hit.path;
-    state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
-    render();
+    drawFromEndpoint(hit);
   }
+}
+
+// Make `hit` (an open endpoint) the active anchor and draw from it.
+function drawFromEndpoint(hit) {
+  state.activePath = hit.path;
+  state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
+  render();
 }
 
 canvas.addEventListener("pointermove", (e) => {
@@ -1081,11 +1095,14 @@ function updateHoverConnect() {
     const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
     if (drawAnchor()) {
       const role = hit && endpointRole(hit);
-      if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
+      // drawFrom previews as the "draw from here" arrow, like a plain resume;
+      // the others (close/switch/join) show their own connect markers.
+      if (role && role.kind === "drawFrom") hoverDraw = { path: hit.path, i: hit.i };
+      else if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
     }
     // A free endpoint that isn't a join/close/switch target and isn't the current
     // anchor: a click there starts/resumes drawing, previewed with the arrow.
-    if (!hover && hit && !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+    if (!hover && !hoverDraw && hit && !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
       const a = drawAnchor();
       if (!a || a.path !== hit.path || a.i !== hit.i) hoverDraw = { path: hit.path, i: hit.i };
     }
@@ -1206,10 +1223,11 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (mod && (e.key === "a" || e.key === "A")) {
-    // Select all points across every path, and switch to Select to edit them.
+    // Switch to Select first (it may seed the selection from the draw anchor),
+    // then override with every point across all paths.
     e.preventDefault();
-    state.selection = state.paths.flatMap((p) => p.points.map((_, i) => ({ path: p, i })));
     setTool("select");
+    state.selection = state.paths.flatMap((p) => p.points.map((_, i) => ({ path: p, i })));
     render();
     return;
   }
@@ -1514,14 +1532,6 @@ document.getElementById("tool-seg").addEventListener("click", (e) => {
   if (b) setTool(b.dataset.tool);
 });
 document.getElementById("delete-btn").addEventListener("click", deleteSelected);
-document.getElementById("clear-btn").addEventListener("click", () => {
-  state.paths = [];
-  state.activePath = null;
-  state.drawEnd = "end";
-  clearSelection();
-  render();
-  commit();
-});
 document.getElementById("export-btn").addEventListener("click", exportSvg);
 
 undoBtn.addEventListener("click", undo);
