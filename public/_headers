@@ -1,0 +1,14 @@
+# Cache management (issue #15).
+#
+# Vite fingerprints JS/CSS under /assets/ with a content hash, so the filename
+# changes whenever the bytes do. That makes them safe to cache forever — override
+# the Cloudflare Workers Static Assets default (max-age=0, must-revalidate) to
+# immutable here.
+#
+# Everything else — notably the unhashed index.html — keeps the platform default
+# (Cache-Control: public, max-age=0, must-revalidate + ETag), so browsers
+# revalidate the tiny HTML on every load and get a cheap 304 when nothing
+# changed. That always-fresh HTML references the correct hashed bundles, so a
+# new deploy is picked up on the next load with no stale JS/CSS.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
