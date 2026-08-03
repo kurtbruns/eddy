@@ -47,6 +47,8 @@ const TRASH_CURSOR =
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const noticeEl = document.getElementById("notice");
+const noticeTextEl = document.getElementById("notice-text");
+const noticeDismissEl = document.getElementById("notice-dismiss");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
@@ -454,16 +456,9 @@ function render() {
   if (state.hoverDraw) drawDrawFromPreview();
   if (state.marquee) drawMarquee();
 
-  // Aggregate notice across all paths.
-  if (allPoints().length === 0) state.notice = null;
-  else if (anyError)
-    state.notice = {
-      text: "Couldn't solve a spline. Try moving its points apart.",
-      kind: "warn",
-    };
-  else if (state.activePath)
-    state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
-  else state.notice = null;
+  // A failed solve is the only hard alert; the top-center banner otherwise
+  // shows a dismissible onboarding tip (both resolved in updateNotice).
+  state.solveError = anyError;
 
   updateStatus();
   updateNotice();
@@ -819,24 +814,25 @@ function refreshCursor() {
 /* ----------------------------- UI --------------------------------- */
 
 function updateStatus() {
-  const total = allPoints().length;
   const sel = state.selection;
-  let text;
+  const statusEl = document.getElementById("status");
+  // The readout earns its place only when it has something actionable to say:
+  // a multi-selection count, or the single focused point (a selection, or the
+  // draw anchor). An idle canvas reports nothing — the box hides rather than
+  // narrating an ambient "N splines · M points" total the user rarely acts on.
+  let text = null;
   if (state.tool === "select" && sel.length > 1) {
     text = `${sel.length} points selected`;
   } else {
-    // The single point to describe: the selection (Select) or the anchor (Draw).
     const focus = state.tool === "select" ? sel[0] : drawAnchor();
     if (focus) {
       const { path, i } = focus;
       const n = state.paths.indexOf(path) + 1;
       text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
-    } else {
-      const s = state.paths.length;
-      text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
     }
   }
-  document.getElementById("status").textContent = text;
+  statusEl.hidden = text === null;
+  if (text !== null) statusEl.textContent = text;
 
   // In Select with points chosen, the toggle reflects the selection's type — the
   // shared type if they all match, otherwise nothing (a mixed selection is
@@ -879,13 +875,94 @@ function updatePathControls() {
   }
 }
 
+/* ------------------------------- Tips ----------------------------- */
+// A single onboarding hint in the top-center banner: ⌥ (Option) is the pen's
+// hidden modifier — ⌥-click to delete a point, cut the curve, or draw from an
+// endpoint — and nothing else in the UI reveals it. It waits for a real curve
+// to act on, and the scissors/trash cursors teach the specifics once the user
+// holds ⌥. It retires two ways: the × dismisses it immediately and for good, or
+// it auto-retires after being shown in TIP_MAX_SHOWS separate sessions, so a
+// returning user is never nagged. "Reset tips" brings it back. (The list is
+// priority-ordered, leaving room to add more tips later.)
+const TIPS_KEY = "eddy:dismissedTips";
+const TIP_SHOWS_KEY = "eddy:tipShows";
+const TIP_MAX_SHOWS = 2;
+const TIPS = [
+  {
+    id: "option-modifier",
+    text: "Hold ⌥ (Option) to change what the pen does.",
+    when: () => state.tool === "draw" && allPoints().length >= 2,
+  },
+];
+
+function loadJSON(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable — the preference just won't survive a reload */
+  }
+}
+
+const savedDismissed = loadJSON(TIPS_KEY, []);
+const dismissedTips = new Set(
+  Array.isArray(savedDismissed) ? savedDismissed : [],
+);
+const tipShows = loadJSON(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
+
+// Snapshot the used-up tips at load. Judging retirement from this snapshot (not
+// the live count) means bumping a tip's count when it shows never yanks it away
+// mid-session — the bump only takes effect on the next visit.
+const retiredTips = new Set(
+  TIPS.filter((t) => (tipShows[t.id] ?? 0) >= TIP_MAX_SHOWS).map((t) => t.id),
+);
+const countedTips = new Set(); // tips already counted once this session
+
+function persistDismissedTips() {
+  saveJSON(TIPS_KEY, [...dismissedTips]);
+}
+
+// The tip to show now: the first whose context holds that the user hasn't
+// dismissed and that hasn't auto-retired from earlier sessions.
+function activeTip() {
+  return (
+    TIPS.find(
+      (t) => !dismissedTips.has(t.id) && !retiredTips.has(t.id) && t.when(),
+    ) ?? null
+  );
+}
+
+// Count a tip as shown at most once per session; the running total is what
+// eventually auto-retires it.
+function recordTipShown(id) {
+  if (countedTips.has(id)) return;
+  countedTips.add(id);
+  tipShows[id] = (tipShows[id] ?? 0) + 1;
+  saveJSON(TIP_SHOWS_KEY, tipShows);
+}
+
 function updateNotice() {
-  const n = state.notice;
-  noticeEl.hidden = !n;
-  if (!n) return;
-  noticeEl.textContent = n.text;
-  noticeEl.classList.toggle("error", n.kind === "error");
-  noticeEl.classList.toggle("warn", n.kind === "warn");
+  // One banner, clear precedence: a solve alert (hard, not dismissible) wins
+  // over an onboarding tip (dismissible), and most of the time it's neither.
+  const warn = state.solveError;
+  const tip = warn ? null : activeTip();
+  noticeEl.hidden = !(warn || tip);
+  noticeEl.classList.toggle("warn", warn);
+  noticeDismissEl.hidden = !tip;
+  if (noticeEl.hidden) return;
+  noticeTextEl.textContent = warn
+    ? "Couldn't solve a spline. Try moving its points apart."
+    : tip.text;
+  if (tip) {
+    noticeDismissEl.dataset.tipId = tip.id;
+    recordTipShown(tip.id);
+  }
 }
 
 // Re-render when the OS switches between light and dark so the canvas (which
@@ -1836,6 +1913,27 @@ document
     zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
   );
 zoomLabel.addEventListener("click", resetView);
+
+// The tip banner's × retires that tip for good; "Reset tips" (in the How-to-use
+// panel) brings them all back. Both just re-render the banner from the updated
+// dismissed-set — no full redraw needed, since the drawing itself is unchanged.
+noticeDismissEl.addEventListener("click", () => {
+  const id = noticeDismissEl.dataset.tipId;
+  if (!id) return;
+  dismissedTips.add(id);
+  persistDismissedTips();
+  updateNotice();
+});
+document.getElementById("reset-tips").addEventListener("click", () => {
+  dismissedTips.clear();
+  persistDismissedTips();
+  // Bring auto-retired tips back too: wipe the counts and this session's state.
+  for (const id of Object.keys(tipShows)) delete tipShows[id];
+  retiredTips.clear();
+  countedTips.clear();
+  saveJSON(TIP_SHOWS_KEY, tipShows);
+  updateNotice();
+});
 
 // Build stamp (issue #17). __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
 // in at build time by Vite's `define` (see vite.config.js). Rendered into the
