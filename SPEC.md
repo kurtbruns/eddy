@@ -39,9 +39,10 @@ would have to mean both "edit it" and "resume drawing").
 - **Pen** — creates and extends paths. Selects nothing for editing.
 - **Select** — chooses, moves, retypes, and deletes existing points. Never draws.
 
-**Switching:** press **P** (Pen) or **A** (Select), or click the tool in the bottom-center
-toolbar (which highlights the active tool). (A matches the "direct selection / edit anchor
-points" tool in Illustrator, Photoshop, and Affinity, which is what this Select tool is.)
+**Switching:** press **P** or **S** (Pen) or **A** (Select), or click the tool in the
+bottom-center toolbar (which highlights the active tool). (A matches the "direct selection /
+edit anchor points" tool in Illustrator, Photoshop, and Affinity, which is what this Select
+tool is; S — for *spline* — sits next to A for left-handed toggling while drawing right-handed.)
 
 - **Default tool is Pen** on a blank document. If a saved drawing is restored on load, open
   in **Select** (a returning user is editing existing work, not starting a stroke).
@@ -57,6 +58,8 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   a new path if there is none (or the active one is closed). The new point takes the brush type.
 - **1 / 2 / 3 → set the brush** for subsequent points. This never rewrites existing points —
   including the point just placed. (To retype it, switch to Select.)
+- **Drag any point → move it** (a drag is distinct from a click, so this is available while
+  drawing without ambiguity). A clean click, below the drag threshold, keeps its click meaning.
 - **Click a path endpoint → resume drawing** from that end (it becomes the active path/draw end).
 - **Click the opposite endpoint of the active path** (3+ points) → **close** it into a loop by
   default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
@@ -134,7 +137,7 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 
 | Key(s)              | Action                                             |
 |---------------------|----------------------------------------------------|
-| P / A               | Pen tool / Select tool                             |
+| P or S / A          | Pen tool / Select tool                             |
 | 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Pen, retype in Select) |
 | ⌘/Ctrl + A          | Select all points (switches to Select)             |
 | ⌫ / Delete          | Delete the selection (Select)                      |

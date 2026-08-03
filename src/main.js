@@ -34,6 +34,10 @@ const INSERT_CURSOR =
 // or split an open path). White under-stroke keeps it visible on any theme.
 const CUT_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g></svg>\") 12 12, crosshair";
+// Custom Select arrow — oversized to match the pen cursor's weight, with a white
+// under-outline so it reads on any theme. Hotspot at the tip (top-left).
+const SELECT_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M4 2 L4 19 L9 14.5 L12.5 21.5 L15.5 20 L11.5 14 L18 14 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 4 2, default";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -76,6 +80,10 @@ let hoverType = null; // point-type segment currently hovered, for its descripti
 let lastMouse = { x: 0, y: 0 };
 let dragLast = null; // world position at the previous drag frame, for delta-based moves
 let isMarquee = false; // a shift-drag rubber-band selection is in progress
+let pressScreen = null; // screen position where the current press began (click-vs-drag)
+let pointerMoved = false; // has the pointer moved past the drag threshold since press?
+let penPress = null; // { path, i } — a point pressed in Pen; its click action is deferred
+const DRAG_THRESHOLD = 3; // screen px of movement that turns a click into a drag
 
 /* ------------------------------ Setup ----------------------------- */
 
@@ -644,9 +652,9 @@ function cursorFor(screen) {
   if (isPanning) return "grabbing";
   if (spaceHeld) return "grab";
   if (state.dragging) return "grabbing";
-  // Select: a plain arrow, grabbing a point on hover. No pen/insert/cut cursors.
+  // Select: the oversized arrow, grabbing a point on hover. No pen/insert/cut.
   if (state.tool === "select") {
-    return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "default";
+    return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
   }
   // Pen: reflect what a click would do — join/close, grab an endpoint, insert/cut, or draw.
   if (state.hoverConnect) return "pointer";
@@ -659,7 +667,11 @@ function refreshCursor() {
   if (name === currentCursor) return;
   currentCursor = name;
   canvas.style.cursor =
-    name === "pen" ? PEN_CURSOR : name === "insert" ? INSERT_CURSOR : name === "cut" ? CUT_CURSOR : name;
+    name === "pen" ? PEN_CURSOR
+    : name === "insert" ? INSERT_CURSOR
+    : name === "cut" ? CUT_CURSOR
+    : name === "select" ? SELECT_CURSOR
+    : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
@@ -850,6 +862,9 @@ function updateHistoryButtons() {
 canvas.addEventListener("pointerdown", (e) => {
   lastMouse = eventPos(e);
   altHeld = e.altKey;
+  pressScreen = { x: lastMouse.x, y: lastMouse.y };
+  pointerMoved = false;
+  penPress = null;
 
   // Pan with space+drag or the middle mouse button.
   if (spaceHeld || e.button === 1) {
@@ -874,24 +889,18 @@ canvas.addEventListener("pointerdown", (e) => {
   render();
 });
 
-// PEN: create and extend paths. Nothing here selects for editing.
+// PEN: create and extend paths. A point can be dragged to move it; a clean
+// click on it (no drag) runs the pen action, resolved on pointerup.
 function onPenPointerDown(e, world, hit) {
-  // Anchored at a draw end, clicking a free endpoint joins/closes/switches.
-  const role = hit && endpointRole(hit);
-  if (role) {
-    if (role.kind === "close") closeActive();
-    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
-    else connectTo(hit);
-    return;
-  }
-  // Clicking an open path's endpoint resumes drawing from that end.
-  if (hit && !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
-    state.activePath = hit.path;
-    state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
+  if (hit) {
+    // Arm a drag on the pressed point; defer its click action to pointerup so a
+    // drag moves the point while a click still resumes/closes/joins.
     selectSingle(hit.path, hit.i);
+    state.dragging = { path: hit.path, i: hit.i };
+    dragLast = world;
+    penPress = { path: hit.path, i: hit.i };
     return;
   }
-  if (hit) return; // interior/closed-loop point: no-op (deletion is explicit, via Select)
 
   const insert = curveHit(lastMouse);
   if (insert && altHeld) {
@@ -952,6 +961,25 @@ function onSelectPointerDown(e, world, hit) {
   state.marquee = { a: { ...world }, b: { ...world }, additive: e.shiftKey };
 }
 
+// The Pen action for a clean click (no drag) on a point `hit`: join/close/switch
+// while anchored, otherwise resume drawing from an open endpoint. Interior points
+// are a no-op — they were only selected for highlight on press.
+function penClickAction(hit) {
+  const role = endpointRole(hit);
+  if (role) {
+    if (role.kind === "close") closeActive();
+    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
+    else connectTo(hit);
+    return;
+  }
+  if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+    state.activePath = hit.path;
+    state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
+    selectSingle(hit.path, hit.i);
+    render();
+  }
+}
+
 canvas.addEventListener("pointermove", (e) => {
   lastMouse = eventPos(e);
   altHeld = e.altKey;
@@ -968,6 +996,16 @@ canvas.addEventListener("pointermove", (e) => {
     return;
   }
   if (state.dragging) {
+    // Ignore sub-threshold jitter so a click stays a click (this is how a Pen
+    // point-press decides between "move the point" and "resume/close/join").
+    if (!pointerMoved) {
+      if (Math.hypot(lastMouse.x - pressScreen.x, lastMouse.y - pressScreen.y) < DRAG_THRESHOLD) return;
+      pointerMoved = true;
+      state.hoverConnect = null; // it's a drag, not a click-to-connect
+      dragLast = screenToWorld(lastMouse.x, lastMouse.y); // start the delta from here — no jump
+      render();
+      return;
+    }
     // Move the whole selection by the pointer delta, so multi-selected points
     // travel together and the grabbed point keeps its offset under the cursor.
     const world = screenToWorld(lastMouse.x, lastMouse.y);
@@ -1030,7 +1068,12 @@ canvas.addEventListener("pointerup", (e) => {
     finishMarquee();
   } else if (state.dragging) {
     state.dragging = null;
-    commit(); // one history entry per add/move gesture
+    if (state.tool === "pen" && penPress && !pointerMoved) {
+      penClickAction(penPress); // a clean click on a point → the deferred pen action
+    } else {
+      commit(); // an add/insert/move gesture — no-op if nothing actually changed
+    }
+    penPress = null;
   }
   canvas.releasePointerCapture(e.pointerId);
   refreshCursor();
@@ -1126,7 +1169,8 @@ window.addEventListener("keydown", (e) => {
       clearSelection();
       render();
     }
-  } else if (e.key === "p" || e.key === "P") {
+  } else if (e.key === "p" || e.key === "P" || e.key === "s" || e.key === "S") {
+    // P (convention) or S (spline) — S sits by A for left-hand tool toggling.
     if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
     setTool("pen");
   } else if (e.key === "a" || e.key === "A") {

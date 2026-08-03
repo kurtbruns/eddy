@@ -72,10 +72,11 @@
           <details class="help-details">
             <summary>How to use</summary>
             <ul>
-            <li>Two tools: <b>Pen</b> (P) draws, <b>Select</b> (A) edits — switch at the bottom</li>
+            <li>Two tools: <b>Pen</b> (P or S) draws, <b>Select</b> (A) edits — switch at the bottom</li>
             <li class="help-head"><b>Pen</b></li>
             <li><b>Click</b> empty canvas to add a point; <b>1 / 2 / 3</b> set the type for new points</li>
             <li><b>Click</b> the curve to insert a point; <b>⌥-click</b> it to cut (open a loop / split a path)</li>
+            <li><b>Drag</b> a point to move it (yes, even mid-draw)</li>
             <li>Click an <b>endpoint</b> to resume drawing there; another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> (⌥-click to draw from it instead)</li>
             <li><b>Esc</b> finishes the spline; next click starts a new one</li>
             <li class="help-head"><b>Select</b></li>
@@ -122,7 +123,7 @@
 
         <div class="canvas-toolbar" id="tool-controls">
           <div class="type-seg" id="tool-seg">
-            <button data-tool="pen" title="Pen — draw (P)" aria-label="Pen tool (P)">
+            <button data-tool="pen" title="Pen — draw (P or S)" aria-label="Pen tool (P or S)">
               <svg class="tool-glyph" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 21 L6 13 L17 2 L22 7 L11 18 Z" />
               </svg>
