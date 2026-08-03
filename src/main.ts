@@ -1,3 +1,4 @@
+import type { IBezierContext, Knot } from "spiro";
 import { spiroToBezierOnContext } from "spiro";
 import "./style.css";
 
@@ -13,15 +14,186 @@ import "./style.css";
  * is solved independently by spiro into bezier "strands".
  * ------------------------------------------------------------------ */
 
-const POINT_TYPES = ["corner", "g2", "g4"];
-const TYPE_LABEL = { corner: "Corner", g2: "Smooth transition", g4: "Flowing" };
-const TYPE_DESC = {
+/* ----------------------------- Types ------------------------------ */
+// The document model (see docs/SPEC.md §1). Points live in world space; a Path
+// is an ordered list of them plus a `closed` flag. These are the shapes the
+// history snapshots and localStorage payload round-trip through JSON.
+
+// The three knot types Eddy exposes (a strict subset of spiro's wider union).
+type PointType = "corner" | "g2" | "g4";
+
+// A bare world/screen coordinate, with no knot type — used for geometry.
+interface Vec {
+  x: number;
+  y: number;
+}
+
+interface Point extends Vec {
+  type: PointType;
+}
+
+interface Path {
+  points: Point[];
+  closed: boolean;
+}
+
+interface View {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+type Tool = "draw" | "select";
+type DrawEnd = "start" | "end";
+
+// A reference into the document: point `i` of `path`. The selection, the drag
+// target, and the draw anchor are all expressed as these.
+interface PointRef {
+  path: Path;
+  i: number;
+}
+
+// What clicking a free endpoint would do while drawing (see endpointRole).
+type EndpointKind = "close" | "switch" | "connect" | "drawFrom";
+interface HoverConnect extends PointRef {
+  kind: EndpointKind;
+}
+
+// A rubber-band selection rectangle, in world space. `additive` = shift-drag.
+interface Marquee {
+  a: Vec;
+  b: Vec;
+  additive?: boolean;
+}
+
+type NoticeKind = "hint" | "warn" | "error";
+interface Notice {
+  text: string;
+  kind: NoticeKind;
+}
+
+// Solved bezier geometry. spiro emits lines and cubics for us; a strand mirrors
+// spiro's own Arc union (line/quad/cubic) plus `seg` — the index of the control
+// point its segment starts from, so a curve hit maps back to an insertion index.
+interface LineStrand {
+  order: 1;
+  start: Vec;
+  end: Vec;
+  seg: number;
+}
+interface QuadStrand {
+  order: 2;
+  start: Vec;
+  c1: Vec;
+  end: Vec;
+  seg: number;
+}
+interface CubicStrand {
+  order: 3;
+  start: Vec;
+  c1: Vec;
+  c2: Vec;
+  end: Vec;
+  seg: number;
+}
+type Strand = LineStrand | QuadStrand | CubicStrand;
+
+interface Bounds {
+  minx: number;
+  maxx: number;
+  miny: number;
+  maxy: number;
+}
+
+// Where a curve hit lands: the closest curve point to a screen position, with
+// the insertion index and the segment a cut would remove.
+interface CurveHit {
+  d: number;
+  path: Path;
+  seg: number;
+  index: number;
+  world: Vec;
+}
+
+// A point pressed in Draw whose click action is deferred to pointerup.
+interface DrawPress extends PointRef {
+  isEndpoint: boolean;
+}
+
+// One undo/redo entry: a JSON snapshot of the paths plus the draw anchor as it
+// was, so undo/redo restore where you were drawing (see docs/SPEC.md §9).
+interface HistoryEntry {
+  snap: string;
+  activeIdx: number;
+  drawEnd: DrawEnd;
+}
+
+// The persisted document is a versioned envelope (issue #16): the bare paths
+// wrapped in `{ version, paths }` so a future schema change can migrate an old
+// save instead of discarding it. A migration maps one version's paths forward.
+type PersistedDoc = Path[];
+type Migration = (paths: Path[]) => Path[];
+
+// A single onboarding tip in the top-center banner (issue #38): shown while its
+// `when` predicate holds, until dismissed or auto-retired.
+interface Tip {
+  id: string;
+  text: string;
+  when: () => boolean;
+}
+
+// One entry in the build-time third-party license manifest (issue #27).
+interface LicenseText {
+  text: string;
+}
+interface LicenseEntry {
+  name?: string;
+  version?: string;
+  license?: string;
+  publisher?: string;
+  homepage?: string;
+  repository?: string;
+  texts?: LicenseText[];
+}
+interface LicenseData {
+  app?: LicenseEntry;
+  thirdParty?: LicenseEntry[];
+}
+
+interface AppState {
+  paths: Path[];
+  tool: Tool;
+  activePath: Path | null;
+  drawEnd: DrawEnd;
+  selection: PointRef[];
+  activeType: PointType;
+  showPolygon: boolean;
+  connectByDefault: boolean;
+  dragging: PointRef | null;
+  marquee: Marquee | null;
+  hoverConnect: HoverConnect | null;
+  hoverDraw: PointRef | null;
+  hoverCut: { path: Path; seg: number } | null;
+  notice: Notice | null;
+  solveError: boolean;
+}
+
+/* --------------------------- Constants ---------------------------- */
+
+const POINT_TYPES: PointType[] = ["corner", "g2", "g4"];
+const TYPE_LABEL: Record<PointType, string> = {
+  corner: "Corner",
+  g2: "Smooth transition",
+  g4: "Flowing",
+};
+const TYPE_DESC: Record<PointType, string> = {
   corner: "Sharp corner (G0): the path breaks direction here.",
   g2: "Smooth (G2): curvature matches locally; good next to a corner.",
   g4: "Flowing (G4): the curve carries straight through the point.",
 };
 // Colour for a knot type, read live from CSS so it tracks the active theme.
-const typeColor = (type) => getVar(`--${type}`) || getVar("--point");
+const typeColor = (type: PointType): string =>
+  getVar(`--${type}`) || getVar("--point");
 const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
 
 // Custom pen cursor (SVG data URI) shown when a click would add a point.
@@ -44,25 +216,30 @@ const SELECT_CURSOR =
 const TRASH_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><path d='M6.5 7l1 12.5h9l1-12.5z' fill='%23fff'/><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><g fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round'><path d='M10 10.5v6M14 10.5v6'/></g></svg>\") 12 12, auto";
 
-const canvas = document.getElementById("canvas");
-const ctx = canvas.getContext("2d");
-const noticeEl = document.getElementById("notice");
-const noticeTextEl = document.getElementById("notice-text");
-const noticeDismissEl = document.getElementById("notice-dismiss");
-const undoBtn = document.getElementById("undo-btn");
-const redoBtn = document.getElementById("redo-btn");
-const deleteBtn = document.getElementById("delete-btn");
-const connectDefaultToggle = document.getElementById("connect-default-toggle");
-const drawEndBtn = document.getElementById("draw-end-btn");
-const editDivider = document.getElementById("edit-divider");
-const zoomLabel = document.getElementById("zoom-reset");
-const emptyHintEl = document.getElementById("empty-hint");
+// Typed element lookup. Every id here is present in index.html, so a missing
+// element is a programming error, not a runtime case to branch on.
+const byId = <T extends HTMLElement>(id: string): T =>
+  document.getElementById(id) as T;
 
-const view = { x: 0, y: 0, scale: 1 };
+const canvas = byId<HTMLCanvasElement>("canvas");
+const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+const noticeEl = byId("notice");
+const noticeTextEl = byId("notice-text");
+const noticeDismissEl = byId<HTMLButtonElement>("notice-dismiss");
+const undoBtn = byId<HTMLButtonElement>("undo-btn");
+const redoBtn = byId<HTMLButtonElement>("redo-btn");
+const deleteBtn = byId<HTMLButtonElement>("delete-btn");
+const connectDefaultToggle = byId<HTMLInputElement>("connect-default-toggle");
+const drawEndBtn = byId<HTMLButtonElement>("draw-end-btn");
+const editDivider = byId("edit-divider");
+const zoomLabel = byId("zoom-reset");
+const emptyHintEl = byId("empty-hint");
+
+const view: View = { x: 0, y: 0, scale: 1 };
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 5;
 
-const state = {
+const state: AppState = {
   paths: [], // [{ points: [{x,y,type}], closed }]
   tool: "draw", // active tool: "draw" | "select" (edit). Transient, like the view.
   activePath: null, // path that empty-clicks append to (null = start a new one)
@@ -77,43 +254,45 @@ const state = {
   hoverDraw: null, // { path, i } endpoint a Draw-click would start/resume drawing from
   hoverCut: null, // { path, seg } the segment a ⌥-click would cut out
   notice: null, // { text, kind: "hint" | "warn" | "error" } shown in the canvas corner
+  solveError: false, // set each render when any path fails to solve
 };
 
 // Transient input flags (not part of the document / not undoable).
 let isPanning = false;
-let panStart = null;
+let panStart: { x: number; y: number; vx: number; vy: number } | null = null;
 let spaceHeld = false;
 let altHeld = false; // ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint
-let hoverType = null; // point-type segment currently hovered, for its description preview
-let lastMouse = { x: 0, y: 0 };
-let dragLast = null; // world position at the previous drag frame, for delta-based moves
+let hoverType: PointType | null = null; // point-type segment currently hovered, for its description preview
+let lastMouse: Vec = { x: 0, y: 0 };
+let dragLast: Vec | null = null; // world position at the previous drag frame, for delta-based moves
 let isMarquee = false; // a shift-drag rubber-band selection is in progress
-let pressScreen = null; // screen position where the current press began (click-vs-drag)
+let pressScreen: Vec | null = null; // screen position where the current press began (click-vs-drag)
 let pointerMoved = false; // has the pointer moved past the drag threshold since press?
-let drawPress = null; // { path, i } — a point pressed in Pen; its click action is deferred
+let drawPress: DrawPress | null = null; // a point pressed in Pen; its click action is deferred
 const DRAG_THRESHOLD = 3; // screen px of movement that turns a click into a drag
 
 /* ------------------------------ Setup ----------------------------- */
 
-function getVar(name) {
+function getVar(name: string): string {
   return getComputedStyle(document.documentElement)
     .getPropertyValue(name)
     .trim();
 }
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const allPoints = () => state.paths.flatMap((p) => p.points);
+const clamp = (v: number, lo: number, hi: number): number =>
+  Math.max(lo, Math.min(hi, v));
+const allPoints = (): Point[] => state.paths.flatMap((p) => p.points);
 
 /* --------------------------- Selection ---------------------------- */
 // The selection is a *set* of points (each { path, i }), edited with the Select
 // tool. One point is the common case; two or more is a multi-selection.
 
-const isSelected = (path, i) =>
+const isSelected = (path: Path, i: number): boolean =>
   state.selection.some((s) => s.path === path && s.i === i);
 
-function selectSingle(path, i) {
+function selectSingle(path: Path, i: number) {
   state.selection = [{ path, i }];
 }
-function toggleSelection(path, i) {
+function toggleSelection(path: Path, i: number) {
   const idx = state.selection.findIndex((s) => s.path === path && s.i === i);
   if (idx >= 0) state.selection.splice(idx, 1);
   else state.selection.push({ path, i });
@@ -128,7 +307,7 @@ function clearSelection() {
 // (clicks select, drag moves, marquee rubber-bands, 1-3 retype). What a gesture
 // means is decided by the active tool, not inferred from what's under the cursor.
 
-function setTool(tool) {
+function setTool(tool: string) {
   if (tool !== "draw" && tool !== "select") return;
   if (tool === state.tool) return;
   if (tool === "select") {
@@ -186,20 +365,20 @@ new ResizeObserver(() => {
 /* ------------------------- Coordinates ---------------------------- */
 
 // Pointer position in screen (CSS) pixels relative to the canvas.
-function eventPos(e) {
+function eventPos(e: MouseEvent): Vec {
   const r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
-function screenToWorld(sx, sy) {
+function screenToWorld(sx: number, sy: number): Vec {
   return { x: (sx - view.x) / view.scale, y: (sy - view.y) / view.scale };
 }
-function worldToScreen(wx, wy) {
+function worldToScreen(wx: number, wy: number): Vec {
   return { x: wx * view.scale + view.x, y: wy * view.scale + view.y };
 }
 
 // The point under a *world* position, within a screen-space radius. Searches
 // paths top-most first. Returns { path, i } or null.
-function hitTest(world) {
+function hitTest(world: Vec): PointRef | null {
   const r = HIT_RADIUS / view.scale;
   for (let p = state.paths.length - 1; p >= 0; p--) {
     const path = state.paths[p];
@@ -213,7 +392,7 @@ function hitTest(world) {
 
 // The active path's endpoint we're drawing from, or null. Derived from the draw
 // end (Pen tool only) — join/close/switch are offered relative to this anchor.
-function drawAnchor() {
+function drawAnchor(): PointRef | null {
   const a = state.activePath;
   if (state.tool !== "draw" || !a || a.closed || a.points.length === 0)
     return null;
@@ -232,10 +411,10 @@ function drawAnchor() {
 // connects (closes your own path, or joins another), and ⌥ inverts that to "just
 // move my pen to this endpoint" (switch to that end, or draw from another
 // spline's end). Turning the setting off swaps which of the two ⌥ selects.
-function endpointRole(hit) {
+function endpointRole(hit: PointRef): { kind: EndpointKind } | null {
   const anchor = drawAnchor();
   if (!anchor) return null;
-  const active = state.activePath;
+  const active = anchor.path; // the active path is the anchor's path (non-null)
   const { path, i } = hit;
   if (path.closed) return null;
   const isEndpoint = i === 0 || i === path.points.length - 1;
@@ -251,7 +430,7 @@ function endpointRole(hit) {
 
 // A point that isn't a free endpoint of an open path. Closed loops have no free
 // ends, so every point on one counts as interior.
-function isInteriorPoint(hit) {
+function isInteriorPoint(hit: PointRef): boolean {
   const { path, i } = hit;
   if (path.closed) return true;
   return i !== 0 && i !== path.points.length - 1;
@@ -261,7 +440,7 @@ function isInteriorPoint(hit) {
 // you're actively drawing from (the anchor). Every other endpoint keeps its
 // connect / draw-from behavior, so ⌥ there still means "move my pen here", not
 // delete.
-function altDeletable(hit) {
+function altDeletable(hit: PointRef): boolean {
   const a = drawAnchor();
   if (a && a.path === hit.path && a.i === hit.i) return true; // the active anchor
   return isInteriorPoint(hit);
@@ -269,14 +448,15 @@ function altDeletable(hit) {
 
 /* ----------------------------- Solve ------------------------------ */
 
-const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+const isFinitePt = (p: Vec | null | undefined): boolean =>
+  !!p && Number.isFinite(p.x) && Number.isFinite(p.y);
 // A strand is any of line (order 1), quadratic (2) or cubic (3); validate
 // whichever control points it carries.
-const strandOk = (s) =>
+const strandOk = (s: Strand): boolean =>
   isFinitePt(s.start) &&
   isFinitePt(s.end) &&
-  (!s.c1 || isFinitePt(s.c1)) &&
-  (!s.c2 || isFinitePt(s.c2));
+  (!("c1" in s) || isFinitePt(s.c1)) &&
+  (!("c2" in s) || isFinitePt(s.c2));
 
 // Solve one path into bezier strands. { strands, error } — error is true when
 // spiro can't converge (e.g. coincident points produce NaN control points).
@@ -285,11 +465,17 @@ const strandOk = (s) =>
 // starts from — spiro adaptively subdivides a segment into several strands, so
 // this is how a curve hit maps back to an insertion index (`seg + 1`). It comes
 // from a per-knot `af` callback that spiro fires as the output reaches each knot.
-function solvePath(points, closed) {
+function solvePath(
+  points: Point[],
+  closed: boolean,
+): { strands: Strand[]; error: boolean } {
   if (points.length < 2) return { strands: [], error: false };
 
   let seg = 0;
-  const src = points.map((p, i) => ({
+  // Knots spiro solves: our narrow PointType is a subset of spiro's wider one,
+  // and the per-knot `af` callback fires as output reaches each knot so we can
+  // tag the strands it emits with the source control-point index.
+  const src: Knot<IBezierContext>[] = points.map((p, i) => ({
     x: p.x,
     y: p.y,
     type: p.type,
@@ -298,22 +484,24 @@ function solvePath(points, closed) {
     },
   }));
 
-  const strands = [];
-  let last = null;
-  const ctx = {
+  const strands: Strand[] = [];
+  let last: Vec | null = null;
+  // The bezier sink spiro drives. It only ever calls moveTo/lineTo/cubicTo, so
+  // `last` is set before any strand references it.
+  const sink: IBezierContext = {
     beginShape() {},
     endShape() {},
     moveTo(x, y) {
       last = { x, y };
     },
     lineTo(x, y) {
-      strands.push({ order: 1, start: last, end: { x, y }, seg });
+      strands.push({ order: 1, start: last as Vec, end: { x, y }, seg });
       last = { x, y };
     },
     cubicTo(x1, y1, x2, y2, x, y) {
       strands.push({
         order: 3,
-        start: last,
+        start: last as Vec,
         c1: { x: x1, y: y1 },
         c2: { x: x2, y: y2 },
         end: { x, y },
@@ -323,7 +511,7 @@ function solvePath(points, closed) {
     },
   };
   try {
-    spiroToBezierOnContext(src, closed, ctx);
+    spiroToBezierOnContext(src, closed, sink);
   } catch (err) {
     console.warn("spiro solve failed:", err);
     return { strands: [], error: true };
@@ -337,16 +525,16 @@ const INSERT_THRESHOLD = 9; // screen px each side of the line; a point still wi
 // near the line because hitTest is checked before curveHit in the cursor/click paths.
 
 // Sample a strand into world-space polyline edges for distance testing.
-function strandEdges(s) {
+function strandEdges(s: Strand): [Vec, Vec][] {
   if (s.order === 1) return [[s.start, s.end]];
   const N = 14;
-  const pts = [];
+  const pts: Vec[] = [];
   for (let k = 0; k <= N; k++) pts.push(strandAt(s, k / N));
-  const edges = [];
+  const edges: [Vec, Vec][] = [];
   for (let k = 0; k < N; k++) edges.push([pts[k], pts[k + 1]]);
   return edges;
 }
-function strandAt(s, t) {
+function strandAt(s: Strand, t: number): Vec {
   const u = 1 - t;
   if (s.order === 3) {
     const a = u * u * u,
@@ -358,16 +546,24 @@ function strandAt(s, t) {
       y: a * s.start.y + b * s.c1.y + c * s.c2.y + d * s.end.y,
     };
   }
-  const a = u * u,
-    b = 2 * u * t,
-    c = t * t; // quadratic
+  if (s.order === 2) {
+    const a = u * u,
+      b = 2 * u * t,
+      c = t * t; // quadratic
+    return {
+      x: a * s.start.x + b * s.c1.x + c * s.end.x,
+      y: a * s.start.y + b * s.c1.y + c * s.end.y,
+    };
+  }
+  // Line: plain interpolation (strandEdges never routes lines here, but keep it
+  // total so the type stays exhaustive).
   return {
-    x: a * s.start.x + b * s.c1.x + c * s.end.x,
-    y: a * s.start.y + b * s.c1.y + c * s.end.y,
+    x: s.start.x + t * (s.end.x - s.start.x),
+    y: s.start.y + t * (s.end.y - s.start.y),
   };
 }
 // Distance from point p to segment ab, plus the clamped parameter t. Screen space.
-function projToSeg(p, a, b) {
+function projToSeg(p: Vec, a: Vec, b: Vec): { d: number; t: number } {
   const abx = b.x - a.x,
     aby = b.y - a.y;
   const len2 = abx * abx + aby * aby || 1e-9;
@@ -381,8 +577,8 @@ function projToSeg(p, a, b) {
 // The closest point on any curve to a screen position, if within threshold.
 // Returns { path, seg, index, world } — where a click would insert a control
 // point (`index`) or ⌥-click would cut (the segment leaving control point `seg`).
-function curveHit(screen) {
-  let best = null;
+function curveHit(screen: Vec): CurveHit | null {
+  let best: CurveHit | null = null;
   for (const path of state.paths) {
     const { strands } = solvePath(path.points, path.closed);
     for (const s of strands) {
@@ -429,7 +625,7 @@ function render() {
     ...solvePath(path.points, path.closed),
   }));
   let anyError = false;
-  let activeStrands = null;
+  let activeStrands: Strand[] | null = null;
 
   // Curves and polygons first, so the control points sit on top of them.
   for (const { path, strands, error } of solved) {
@@ -477,7 +673,7 @@ function render() {
 
 // Reflect the active tool on the bottom-center switcher.
 function updateToolButtons() {
-  document.querySelectorAll("#tool-seg button").forEach((b) => {
+  document.querySelectorAll<HTMLElement>("#tool-seg button").forEach((b) => {
     b.classList.toggle("active", b.dataset.tool === state.tool);
   });
 }
@@ -485,6 +681,7 @@ function updateToolButtons() {
 // The rubber-band rectangle for a shift-drag marquee, in world space so it
 // tracks pan/zoom like the rest of the scene.
 function drawMarquee() {
+  if (!state.marquee) return;
   const { a, b } = state.marquee;
   const x = Math.min(a.x, b.x),
     y = Math.min(a.y, b.y);
@@ -505,6 +702,7 @@ function drawMarquee() {
 // Preview for a "draw from this endpoint" hover (#3): a ring on the endpoint plus
 // the continuation arrow, the same affordance used when switching draw ends.
 function drawDrawFromPreview() {
+  if (!state.hoverDraw) return;
   const { path, i } = state.hoverDraw;
   const { strands } = solvePath(path.points, path.closed);
   const s = 1 / view.scale;
@@ -540,7 +738,7 @@ function drawGrid() {
   ctx.stroke();
 }
 
-function drawPolygon(path) {
+function drawPolygon(path: Path) {
   if (path.points.length < 2) return;
   ctx.strokeStyle = getVar("--line");
   ctx.lineWidth = 1 / view.scale;
@@ -555,7 +753,7 @@ function drawPolygon(path) {
   ctx.setLineDash([]);
 }
 
-function drawCurve(strands) {
+function drawCurve(strands: Strand[]) {
   if (!strands.length) return;
   ctx.strokeStyle = getVar("--curve");
   ctx.lineWidth = 2 / view.scale;
@@ -573,7 +771,7 @@ function drawCurve(strands) {
   ctx.stroke();
 }
 
-function drawPoints(path) {
+function drawPoints(path: Path) {
   const rBase = 4.5 / view.scale;
   const rSel = 6 / view.scale;
   ctx.lineWidth = 2 / view.scale;
@@ -591,7 +789,7 @@ function drawPoints(path) {
 // A point is highlighted when it's part of the Select selection, or — in Draw —
 // when it's the anchor we're extending from. In Draw the highlight follows the
 // anchor, never a point being nudged, so a move reads as temporary.
-function isHighlighted(path, i) {
+function isHighlighted(path: Path, i: number): boolean {
   if (state.tool === "select") return isSelected(path, i);
   const a = drawAnchor();
   return !!a && a.path === path && a.i === i;
@@ -599,17 +797,17 @@ function isHighlighted(path, i) {
 
 // A small arrow off one end of the active spline, along the curve's outgoing
 // tangent there, hinting where the next point would extend it.
-function drawEndArrow(strands, end, colorVar) {
+function drawEndArrow(strands: Strand[], end: DrawEnd, colorVar: string) {
   if (!strands.length) return;
-  let tip, from;
+  let tip: Vec, from: Vec;
   if (end === "start") {
     const first = strands[0];
     tip = first.start;
-    from = first.c1 || first.end; // first control after the head, or the line's end
+    from = "c1" in first ? first.c1 : first.end; // first control after the head, or the line's end
   } else {
     const last = strands[strands.length - 1];
     tip = last.end;
-    from = last.c2 || last.c1 || last.start;
+    from = "c2" in last ? last.c2 : "c1" in last ? last.c1 : last.start;
   }
   let tx = tip.x - from.x;
   let ty = tip.y - from.y;
@@ -649,7 +847,7 @@ function drawEndArrow(strands, end, colorVar) {
 }
 
 // The active spline's continuation arrow, at whichever end we're drawing from.
-function drawContinuationArrow(strands) {
+function drawContinuationArrow(strands: Strand[]) {
   drawEndArrow(strands, state.drawEnd, "--point");
 }
 
@@ -658,10 +856,10 @@ function drawContinuationArrow(strands) {
 // pen to the opposite end) draws no connector, only markers.
 function drawConnectLine() {
   const hc = state.hoverConnect;
-  if (hc.kind === "switch") return;
-  const active = state.activePath;
+  if (!hc || hc.kind === "switch") return;
   const anchor = drawAnchor();
   if (!anchor) return;
+  const active = anchor.path;
   const s = 1 / view.scale;
   const from = active.points[anchor.i];
   const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
@@ -677,11 +875,11 @@ function drawConnectLine() {
 
 // Ring marking the endpoint a pending join/close targets — or, for a "switch",
 // a ring plus the continuation arrow at the opposite end. Drawn over the points.
-function drawConnectMarkers(strands) {
+function drawConnectMarkers(strands: Strand[] | null) {
   const hc = state.hoverConnect;
-  const active = state.activePath;
   const anchor = drawAnchor();
-  if (!anchor) return;
+  if (!hc || !anchor) return;
+  const active = anchor.path;
   const s = 1 / view.scale;
   ctx.strokeStyle = getVar("--accent");
   ctx.fillStyle = getVar("--accent");
@@ -692,11 +890,12 @@ function drawConnectMarkers(strands) {
     ctx.beginPath();
     ctx.arc(at.x, at.y, 7 * s, 0, Math.PI * 2);
     ctx.stroke();
-    drawEndArrow(
-      strands,
-      state.drawEnd === "start" ? "end" : "start",
-      "--accent",
-    );
+    if (strands)
+      drawEndArrow(
+        strands,
+        state.drawEnd === "start" ? "end" : "start",
+        "--accent",
+      );
     return;
   }
 
@@ -714,6 +913,7 @@ function drawConnectMarkers(strands) {
 // The segment is every solved strand tagged with this `seg` (spiro subdivides
 // one segment into several strands).
 function drawCutPreview() {
+  if (!state.hoverCut) return;
   const { path, seg } = state.hoverCut;
   const { strands } = solvePath(path.points, path.closed);
   ctx.strokeStyle = getVar("--accent");
@@ -736,7 +936,7 @@ function drawCutPreview() {
 /* ------------------------------ View ------------------------------ */
 
 // Zoom about a screen point, keeping the world point under it fixed.
-function zoomAt(sx, sy, factor) {
+function zoomAt(sx: number, sy: number, factor: number) {
   const before = screenToWorld(sx, sy);
   view.scale = clamp(view.scale * factor, MIN_SCALE, MAX_SCALE);
   view.x = sx - before.x * view.scale;
@@ -759,7 +959,7 @@ function resetView() {
   render();
 }
 
-function pointBounds(pts) {
+function pointBounds(pts: readonly Vec[]): Bounds {
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
   return {
@@ -777,7 +977,7 @@ function updateViewLabel() {
 /* ----------------------------- Cursor ----------------------------- */
 
 let currentCursor = "";
-function cursorFor(screen) {
+function cursorFor(screen: Vec): string {
   if (isPanning) return "grabbing";
   if (spaceHeld) return "grab";
   if (state.dragging) return "grabbing";
@@ -815,12 +1015,12 @@ function refreshCursor() {
 
 function updateStatus() {
   const sel = state.selection;
-  const statusEl = document.getElementById("status");
+  const statusEl = byId("status");
   // The readout earns its place only when it has something actionable to say:
   // a multi-selection count, or the single focused point (a selection, or the
   // draw anchor). An idle canvas reports nothing — the box hides rather than
   // narrating an ambient "N splines · M points" total the user rarely acts on.
-  let text = null;
+  let text: string | null = null;
   if (state.tool === "select" && sel.length > 1) {
     text = `${sel.length} points selected`;
   } else {
@@ -838,26 +1038,27 @@ function updateStatus() {
   // shared type if they all match, otherwise nothing (a mixed selection is
   // indeterminate). Otherwise it reflects the brush (the type given to new points).
   const editing = state.tool === "select" && sel.length > 0;
-  let shownType = state.activeType;
+  let shownType: PointType | null = state.activeType;
   if (editing) {
     const types = new Set(sel.map((s) => s.path.points[s.i].type));
     shownType = types.size === 1 ? [...types][0] : null;
   }
-  document.querySelectorAll("#type-buttons button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.type === shownType);
-  });
+  document
+    .querySelectorAll<HTMLElement>("#type-buttons button")
+    .forEach((b) => {
+      b.classList.toggle("active", b.dataset.type === shownType);
+    });
 
   // Context line spells out the current role of the type control: retype the
   // selection (Select) or set the brush for new points (Pen).
-  document.getElementById("type-context").textContent = editing
+  byId("type-context").textContent = editing
     ? sel.length > 1
       ? `Editing ${sel.length} points; changing type retypes them.`
       : `Editing point ${sel[0].i + 1}; changing type retypes it.`
     : "Sets the type for new points.";
   // Plain-language description of the active type (unless hovering a segment).
   if (!hoverType) {
-    document.getElementById("type-desc").textContent =
-      TYPE_DESC[state.activeType] ?? "";
+    byId("type-desc").textContent = TYPE_DESC[state.activeType] ?? "";
   }
 }
 
@@ -887,7 +1088,7 @@ function updatePathControls() {
 const TIPS_KEY = "eddy:dismissedTips";
 const TIP_SHOWS_KEY = "eddy:tipShows";
 const TIP_MAX_SHOWS = 2;
-const TIPS = [
+const TIPS: Tip[] = [
   {
     id: "option-modifier",
     text: "Hold ⌥ (Option) to change what the pen does.",
@@ -895,14 +1096,14 @@ const TIPS = [
   },
 ];
 
-function loadJSON(key, fallback) {
+function loadJSON<T>(key: string, fallback: T): T {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
+    return (JSON.parse(localStorage.getItem(key) ?? "null") as T) ?? fallback;
   } catch {
     return fallback;
   }
 }
-function saveJSON(key, value) {
+function saveJSON(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -910,11 +1111,11 @@ function saveJSON(key, value) {
   }
 }
 
-const savedDismissed = loadJSON(TIPS_KEY, []);
-const dismissedTips = new Set(
+const savedDismissed = loadJSON<string[]>(TIPS_KEY, []);
+const dismissedTips = new Set<string>(
   Array.isArray(savedDismissed) ? savedDismissed : [],
 );
-const tipShows = loadJSON(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
+const tipShows = loadJSON<Record<string, number>>(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
 
 // Snapshot the used-up tips at load. Judging retirement from this snapshot (not
 // the live count) means bumping a tip's count when it shows never yanks it away
@@ -922,7 +1123,7 @@ const tipShows = loadJSON(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
 const retiredTips = new Set(
   TIPS.filter((t) => (tipShows[t.id] ?? 0) >= TIP_MAX_SHOWS).map((t) => t.id),
 );
-const countedTips = new Set(); // tips already counted once this session
+const countedTips = new Set<string>(); // tips already counted once this session
 
 function persistDismissedTips() {
   saveJSON(TIPS_KEY, [...dismissedTips]);
@@ -930,7 +1131,7 @@ function persistDismissedTips() {
 
 // The tip to show now: the first whose context holds that the user hasn't
 // dismissed and that hasn't auto-retired from earlier sessions.
-function activeTip() {
+function activeTip(): Tip | null {
   return (
     TIPS.find(
       (t) => !dismissedTips.has(t.id) && !retiredTips.has(t.id) && t.when(),
@@ -940,7 +1141,7 @@ function activeTip() {
 
 // Count a tip as shown at most once per session; the running total is what
 // eventually auto-retires it.
-function recordTipShown(id) {
+function recordTipShown(id: string) {
   if (countedTips.has(id)) return;
   countedTips.add(id);
   tipShows[id] = (tipShows[id] ?? 0) + 1;
@@ -958,7 +1159,7 @@ function updateNotice() {
   if (noticeEl.hidden) return;
   noticeTextEl.textContent = warn
     ? "Couldn't solve a spline. Try moving its points apart."
-    : tip.text;
+    : (tip?.text ?? "");
   if (tip) {
     noticeDismissEl.dataset.tipId = tip.id;
     recordTipShown(tip.id);
@@ -997,7 +1198,7 @@ const SCHEMA_VERSION = 1;
 // v0 is the legacy bare-array payload (no envelope) shipped before versioning;
 // the shape was identical to v1, so the step only re-labels it. When the shape
 // next changes, bump SCHEMA_VERSION to 2 and add a `1:` entry that upgrades it.
-const MIGRATIONS = {
+const MIGRATIONS: Record<number, Migration> = {
   0: (paths) => paths,
 };
 
@@ -1006,7 +1207,7 @@ const MIGRATIONS = {
 // failed save must never break editing. `snap` is already valid JSON (the same
 // string the history system snapshots), so it's spliced in directly rather than
 // re-parsed on every commit.
-function persist(snap) {
+function persist(snap: string) {
   try {
     localStorage.setItem(
       STORAGE_KEY,
@@ -1020,7 +1221,7 @@ function persist(snap) {
 // Preserve an unreadable payload under the backup key, then report "no save".
 // Best-effort: if the backup write itself fails we still fail safe by returning
 // null rather than clobbering nothing we could keep.
-function backupAndDiscard(raw) {
+function backupAndDiscard(raw: string): null {
   try {
     localStorage.setItem(BACKUP_KEY, raw);
   } catch {
@@ -1033,8 +1234,8 @@ function backupAndDiscard(raw) {
 // usable is stored. Any parse error, unexpected shape, newer-than-known
 // version, or failed migration is treated as "no save" — the offending payload
 // is stashed rather than restored — so startup never crashes or loses work.
-function loadSaved() {
-  let raw;
+function loadSaved(): PersistedDoc | null {
+  let raw: string | null;
   try {
     raw = localStorage.getItem(STORAGE_KEY);
   } catch {
@@ -1042,7 +1243,7 @@ function loadSaved() {
   }
   if (!raw) return null;
 
-  let data;
+  let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
@@ -1052,19 +1253,19 @@ function loadSaved() {
   // Unwrap the envelope. A legacy save is a bare array with no envelope — treat
   // it as version 0. Anything else must carry a numeric version and a paths
   // array; a shape we don't recognise is not something we can safely restore.
-  let version;
-  let paths;
+  let version: number;
+  let paths: Path[];
   if (Array.isArray(data)) {
     version = 0;
     paths = data;
   } else if (
     data &&
     typeof data === "object" &&
-    typeof data.version === "number" &&
-    Array.isArray(data.paths)
+    typeof (data as Record<string, unknown>).version === "number" &&
+    Array.isArray((data as Record<string, unknown>).paths)
   ) {
-    version = data.version;
-    paths = data.paths;
+    version = (data as { version: number }).version;
+    paths = (data as { paths: Path[] }).paths;
   } else {
     return backupAndDiscard(raw);
   }
@@ -1110,10 +1311,10 @@ function restoreSaved() {
 // the draw anchor (active path index + draw end) as it was when committed, so
 // undo/redo restore where you were drawing even across structural changes.
 
-let history = []; // [{ snap, activeIdx, drawEnd }]
+let history: HistoryEntry[] = [];
 let histIndex = -1;
 
-const snapshot = () => JSON.stringify(state.paths);
+const snapshot = (): string => JSON.stringify(state.paths);
 
 // Record the current state as a new history entry (no-op if the paths are unchanged).
 function commit() {
@@ -1130,14 +1331,14 @@ function commit() {
   persist(snap); // auto-save on every committed edit
 }
 
-function restore(entry) {
+function restore(entry: HistoryEntry) {
   // Keep the *current* selection across undo/redo by re-binding it by index.
   const selRefs = state.selection.map((s) => ({
     pathIdx: state.paths.indexOf(s.path),
     i: s.i,
   }));
 
-  state.paths = JSON.parse(entry.snap);
+  state.paths = JSON.parse(entry.snap) as Path[];
   state.dragging = null;
   state.marquee = null;
   isMarquee = false;
@@ -1215,7 +1416,7 @@ canvas.addEventListener("pointerdown", (e) => {
 // DRAW: create and extend paths. The highlight + arrow track the draw anchor
 // (the endpoint we extend from), never the point you happen to press — so
 // nudging a point is a transient edit that doesn't disturb where you're drawing.
-function onDrawPointerDown(world, hit) {
+function onDrawPointerDown(world: Vec, hit: PointRef | null) {
   if (hit) {
     // Arm a drag on the pressed point; defer its click action to pointerup so a
     // drag moves the point while a clean click still resumes/closes/joins.
@@ -1252,8 +1453,8 @@ function onDrawPointerDown(world, hit) {
     state.activePath = path;
     state.drawEnd = "end";
   }
-  const pt = { x: world.x, y: world.y, type: state.activeType };
-  let i;
+  const pt: Point = { x: world.x, y: world.y, type: state.activeType };
+  let i: number;
   if (state.drawEnd === "start") {
     path.points.unshift(pt);
     i = 0;
@@ -1266,7 +1467,7 @@ function onDrawPointerDown(world, hit) {
 }
 
 // SELECT: choose and move points. Never arms drawing.
-function onSelectPointerDown(e, world, hit) {
+function onSelectPointerDown(e: MouseEvent, world: Vec, hit: PointRef | null) {
   if (hit) {
     if (e.shiftKey) {
       toggleSelection(hit.path, hit.i); // add or remove from a multi-selection
@@ -1291,7 +1492,7 @@ function onSelectPointerDown(e, world, hit) {
 // The Draw action for a clean click (no drag) on a point `hit`: join/close/switch
 // while anchored, otherwise resume drawing from an open endpoint. Interior points
 // are a no-op.
-function drawClickAction(hit) {
+function drawClickAction(hit: PointRef) {
   const role = endpointRole(hit);
   if (role) {
     if (role.kind === "close") closeActive();
@@ -1318,7 +1519,7 @@ function drawClickAction(hit) {
 
 // Remove one point (⌥-click in Draw). The remaining points re-solve, so the
 // curve heals through the gap; a path emptied of points is dropped.
-function deletePointAt(path, i) {
+function deletePointAt(path: Path, i: number) {
   path.points.splice(i, 1);
   if (path.points.length === 0) {
     state.paths.splice(state.paths.indexOf(path), 1);
@@ -1335,7 +1536,7 @@ function deletePointAt(path, i) {
 }
 
 // Make `hit` (an open endpoint) the active anchor and draw from it.
-function drawFromEndpoint(hit) {
+function drawFromEndpoint(hit: PointRef) {
   state.activePath = hit.path;
   state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
   render();
@@ -1345,24 +1546,26 @@ canvas.addEventListener("pointermove", (e) => {
   lastMouse = eventPos(e);
   altHeld = e.altKey;
 
-  if (isPanning) {
+  if (isPanning && panStart) {
     view.x = panStart.vx + (e.clientX - panStart.x);
     view.y = panStart.vy + (e.clientY - panStart.y);
     render();
     return;
   }
-  if (isMarquee) {
+  if (isMarquee && state.marquee) {
     state.marquee.b = screenToWorld(lastMouse.x, lastMouse.y);
     render();
     return;
   }
   if (state.dragging) {
+    const dragging = state.dragging;
     // Ignore sub-threshold jitter so a click stays a click (this is how a Draw
     // point-press decides between "move the point" and "resume/close/join").
     if (!pointerMoved) {
       if (
+        pressScreen &&
         Math.hypot(lastMouse.x - pressScreen.x, lastMouse.y - pressScreen.y) <
-        DRAG_THRESHOLD
+          DRAG_THRESHOLD
       )
         return;
       pointerMoved = true;
@@ -1390,9 +1593,10 @@ canvas.addEventListener("pointermove", (e) => {
     // selection travels together; in Draw only the grabbed point moves, so the
     // draw anchor's highlight/arrow stay where they are.
     const world = screenToWorld(lastMouse.x, lastMouse.y);
-    const dx = world.x - dragLast.x;
-    const dy = world.y - dragLast.y;
-    const moving = state.tool === "select" ? state.selection : [state.dragging];
+    const dx = world.x - (dragLast?.x ?? world.x);
+    const dy = world.y - (dragLast?.y ?? world.y);
+    const moving: PointRef[] =
+      state.tool === "select" ? state.selection : [dragging];
     for (const s of moving) {
       const p = s.path.points[s.i];
       p.x += dx;
@@ -1408,19 +1612,19 @@ canvas.addEventListener("pointermove", (e) => {
   refreshCursor();
 });
 
-const sameHover = (a, b) =>
-  (!a && !b) ||
-  (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
-const samePt = (a, b) =>
-  (!a && !b) || (a && b && a.path === b.path && a.i === b.i);
+const sameHover = (a: HoverConnect | null, b: HoverConnect | null): boolean =>
+  a === b ||
+  (!!a && !!b && a.path === b.path && a.i === b.i && a.kind === b.kind);
+const samePt = (a: PointRef | null, b: PointRef | null): boolean =>
+  a === b || (!!a && !!b && a.path === b.path && a.i === b.i);
 
 // Recompute the Draw hover affordances: which endpoint a click would join/close/
 // switch to (hoverConnect), and — for an endpoint of a path we're not currently
 // drawing — the "draw from here" endpoint (hoverDraw, #3). Depends on ⌥ and
 // "connect by default", so it also runs on ⌥ changes.
 function updateHoverConnect() {
-  let hover = null;
-  let hoverDraw = null;
+  let hover: HoverConnect | null = null;
+  let hoverDraw: PointRef | null = null;
   if (state.tool === "draw") {
     const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
     if (drawAnchor()) {
@@ -1455,13 +1659,14 @@ function updateHoverConnect() {
   }
 }
 
-const sameCut = (a, b) =>
-  (!a && !b) || (a && b && a.path === b.path && a.seg === b.seg);
+type CutRef = { path: Path; seg: number };
+const sameCut = (a: CutRef | null, b: CutRef | null): boolean =>
+  a === b || (!!a && !!b && a.path === b.path && a.seg === b.seg);
 
 // Recompute which segment a ⌥-click would cut out. Only offered while ⌥ is held
 // and the cursor is over a curve (not a point), so it also runs on ⌥ changes.
 function updateHoverCut() {
-  let cut = null;
+  let cut: CutRef | null = null;
   if (
     state.tool === "draw" &&
     altHeld &&
@@ -1539,13 +1744,14 @@ canvas.addEventListener("dblclick", (e) => {
 // on empty), the plain case clears the selection and the Shift case leaves it be.
 // Selection isn't part of the document, so this never touches history.
 function finishMarquee() {
+  if (!state.marquee) return;
   const { a, b, additive } = state.marquee;
   const minx = Math.min(a.x, b.x),
     maxx = Math.max(a.x, b.x);
   const miny = Math.min(a.y, b.y),
     maxy = Math.max(a.y, b.y);
   const moved = maxx - minx > 0.01 || maxy - miny > 0.01;
-  const inside = [];
+  const inside: PointRef[] = [];
   if (moved) {
     for (const path of state.paths) {
       path.points.forEach((p, i) => {
@@ -1623,16 +1829,16 @@ window.addEventListener("keydown", (e) => {
     }
   } else if (e.key === "d" || e.key === "D") {
     if (document.activeElement?.tagName === "BUTTON")
-      document.activeElement.blur();
+      (document.activeElement as HTMLElement).blur();
     setTool("draw");
   } else if (e.key === "a" || e.key === "A") {
     // Plain A picks the Select tool (⌘/Ctrl+A — select all — is handled above).
     if (document.activeElement?.tagName === "BUTTON")
-      document.activeElement.blur();
+      (document.activeElement as HTMLElement).blur();
     setTool("select");
   } else if (e.key === " ") {
     if (document.activeElement?.tagName === "BUTTON")
-      document.activeElement.blur();
+      (document.activeElement as HTMLElement).blur();
     e.preventDefault();
     spaceHeld = true;
     refreshCursor();
@@ -1686,8 +1892,9 @@ function stopDrawing() {
 // Merge the clicked spline into the active one at the drawing end. The other
 // spline's points are oriented so its clicked endpoint meets our anchor, then
 // spliced on; its far endpoint becomes the merged spline's new drawing end.
-function connectTo(hit) {
+function connectTo(hit: PointRef) {
   const active = state.activePath;
+  if (!active) return;
   const other = hit.path;
   const clickedHead = hit.i === 0;
   if (state.drawEnd === "end") {
@@ -1712,6 +1919,7 @@ function connectTo(hit) {
 
 // Close the active spline into a loop by clicking its own start point.
 function closeActive() {
+  if (!state.activePath) return;
   state.activePath.closed = true;
   state.activePath = null; // a loop has no free end to extend
   state.drawEnd = "end";
@@ -1727,7 +1935,7 @@ function closeActive() {
 // from a closed loop (a cycle) leaves a single open path; removing an interior
 // edge from an open path (a chain) splits it into two. Same operation, and the
 // path's topology decides the outcome.
-function cutAt(path, seg) {
+function cutAt(path: Path, seg: number) {
   const pts = path.points;
   const n = pts.length;
   if (path.closed) {
@@ -1758,7 +1966,7 @@ function cutAt(path, seg) {
 
 // Switch which end of the active spline new points extend from (the anchor
 // highlight + arrow follow drawEnd, so join/close become available from that end).
-function setDrawEnd(end) {
+function setDrawEnd(end: DrawEnd) {
   const a = state.activePath;
   if (!a || a.closed || a.points.length < 2) return;
   state.drawEnd = end;
@@ -1767,7 +1975,7 @@ function setDrawEnd(end) {
   render();
 }
 
-function setType(type) {
+function setType(type: PointType) {
   // The tool decides the role: with the Select tool and points chosen, retype
   // every selected point (leaving the brush alone); otherwise set the Pen brush
   // for new points without rewriting anything already placed.
@@ -1785,10 +1993,11 @@ function deleteSelected() {
   if (state.selection.length === 0) return;
   // Group the selected indices by path and splice each path high-to-low so
   // earlier removals don't shift the indices still to be removed.
-  const byPath = new Map();
+  const byPath = new Map<Path, number[]>();
   for (const s of state.selection) {
-    if (!byPath.has(s.path)) byPath.set(s.path, []);
-    byPath.get(s.path).push(s.i);
+    const idxs = byPath.get(s.path) ?? [];
+    if (idxs.length === 0) byPath.set(s.path, idxs);
+    idxs.push(s.i);
   }
   for (const [path, idxs] of byPath) {
     idxs.sort((a, b) => b - a);
@@ -1805,19 +2014,19 @@ function deleteSelected() {
 
 /* ----------------------------- Export ----------------------------- */
 
-const fmt = (n) => Math.round(n * 100) / 100;
+const fmt = (n: number): number => Math.round(n * 100) / 100;
 
-function strandBounds(strands) {
-  const pts = [];
+function strandBounds(strands: Strand[]): Bounds {
+  const pts: Vec[] = [];
   for (const s of strands) {
     pts.push(s.start, s.end);
-    if (s.c1) pts.push(s.c1);
-    if (s.c2) pts.push(s.c2);
+    if ("c1" in s) pts.push(s.c1);
+    if ("c2" in s) pts.push(s.c2);
   }
   return pointBounds(pts);
 }
 
-function toSvgSubpath(strands, closed) {
+function toSvgSubpath(strands: Strand[], closed: boolean): string {
   let d = `M ${fmt(strands[0].start.x)} ${fmt(strands[0].start.y)}`;
   for (const s of strands) {
     if (s.order === 3) {
@@ -1832,8 +2041,8 @@ function toSvgSubpath(strands, closed) {
 }
 
 function exportSvg() {
-  const subpaths = [];
-  const all = [];
+  const subpaths: string[] = [];
+  const all: Strand[] = [];
   for (const path of state.paths) {
     const { strands } = solvePath(path.points, path.closed);
     if (!strands.length) continue;
@@ -1862,30 +2071,34 @@ function exportSvg() {
 
 /* --------------------------- Wire up UI --------------------------- */
 
-const typeButtons = document.getElementById("type-buttons");
-const typeDescEl = document.getElementById("type-desc");
+const typeButtons = byId("type-buttons");
+const typeDescEl = byId("type-desc");
+// dataset values on these buttons are authored in index.html as point types /
+// tools, so the narrowing cast is safe.
+const closestButton = (e: Event): HTMLButtonElement | null =>
+  (e.target as HTMLElement | null)?.closest("button") ?? null;
 typeButtons.addEventListener("click", (e) => {
-  const t = e.target.closest("button");
-  if (t) setType(t.dataset.type);
+  const t = closestButton(e);
+  if (t) setType(t.dataset.type as PointType);
 });
 // Hovering a segment previews that type's description without committing;
 // leaving the control restores the active type's description.
 typeButtons.addEventListener("pointerover", (e) => {
-  const t = e.target.closest("button");
+  const t = closestButton(e);
   if (!t) return;
-  hoverType = t.dataset.type;
+  hoverType = t.dataset.type as PointType;
   typeDescEl.textContent = TYPE_DESC[hoverType] ?? "";
 });
 typeButtons.addEventListener("pointerleave", () => {
   hoverType = null;
   typeDescEl.textContent = TYPE_DESC[state.activeType] ?? "";
 });
-document.getElementById("polygon-toggle").addEventListener("change", (e) => {
-  state.showPolygon = e.target.checked;
+byId<HTMLInputElement>("polygon-toggle").addEventListener("change", (e) => {
+  state.showPolygon = (e.target as HTMLInputElement).checked;
   render();
 });
 connectDefaultToggle.addEventListener("change", (e) => {
-  state.connectByDefault = e.target.checked;
+  state.connectByDefault = (e.target as HTMLInputElement).checked;
   updateHoverConnect(); // the pending action under the cursor may have flipped
   refreshCursor();
 });
@@ -1893,25 +2106,21 @@ connectDefaultToggle.addEventListener("change", (e) => {
 drawEndBtn.addEventListener("click", () =>
   setDrawEnd(state.drawEnd === "end" ? "start" : "end"),
 );
-document.getElementById("tool-seg").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (b) setTool(b.dataset.tool);
+byId("tool-seg").addEventListener("click", (e) => {
+  const b = closestButton(e);
+  if (b) setTool(b.dataset.tool as Tool);
 });
-document.getElementById("delete-btn").addEventListener("click", deleteSelected);
-document.getElementById("export-btn").addEventListener("click", exportSvg);
+byId("delete-btn").addEventListener("click", deleteSelected);
+byId("export-btn").addEventListener("click", exportSvg);
 
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
-document
-  .getElementById("zoom-in")
-  .addEventListener("click", () =>
-    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2),
-  );
-document
-  .getElementById("zoom-out")
-  .addEventListener("click", () =>
-    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
-  );
+byId("zoom-in").addEventListener("click", () =>
+  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2),
+);
+byId("zoom-out").addEventListener("click", () =>
+  zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
+);
 zoomLabel.addEventListener("click", resetView);
 
 // The tip banner's × retires that tip for good; "Reset tips" (in the How-to-use
@@ -1924,7 +2133,7 @@ noticeDismissEl.addEventListener("click", () => {
   persistDismissedTips();
   updateNotice();
 });
-document.getElementById("reset-tips").addEventListener("click", () => {
+byId("reset-tips").addEventListener("click", () => {
   dismissedTips.clear();
   persistDismissedTips();
   // Bring auto-retired tips back too: wipe the counts and this session's state.
@@ -1952,20 +2161,26 @@ if (buildEl) {
 // modal opens, so it can never drift from what actually ships — and the heavy
 // license text stays out of the main bundle.
 const licenseBtn = document.getElementById("license-btn");
-const licenseDialog = document.getElementById("license-dialog");
+const licenseDialog = document.getElementById(
+  "license-dialog",
+) as HTMLDialogElement | null;
 if (
   licenseBtn &&
   licenseDialog &&
   typeof licenseDialog.showModal === "function"
 ) {
-  const licenseBody = document.getElementById("license-body");
-  const el = (tag, className, text) => {
+  const licenseBody = byId("license-body");
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className?: string | null,
+    text?: string | null,
+  ): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
   };
-  const link = (label, href) => {
+  const link = (label: string, href: string) => {
     const a = el("a", "license-link", label);
     a.href = href;
     a.target = "_blank";
@@ -1974,7 +2189,7 @@ if (
   };
 
   // One dependency (or Eddy itself) → a collapsible entry.
-  const renderEntry = (entry, open) => {
+  const renderEntry = (entry: LicenseEntry, open: boolean) => {
     const item = el("details", "license-item");
     if (open) item.open = true;
 
@@ -2016,7 +2231,11 @@ if (
     return item;
   };
 
-  const section = (heading, entries, openFirst) => {
+  const section = (
+    heading: string,
+    entries: LicenseEntry[],
+    openFirst: boolean,
+  ) => {
     const sec = el("section", "license-section");
     sec.append(el("h3", null, heading));
     entries.forEach((e, i) => {
@@ -2033,7 +2252,7 @@ if (
         cache: "no-cache",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = (await res.json()) as LicenseData;
       licenseBody.replaceChildren();
       if (data.app) licenseBody.append(section("Eddy", [data.app], true));
       if (data.thirdParty?.length) {
@@ -2058,9 +2277,7 @@ if (
     load();
     licenseDialog.showModal();
   });
-  document
-    .getElementById("license-close")
-    .addEventListener("click", () => licenseDialog.close());
+  byId("license-close").addEventListener("click", () => licenseDialog.close());
   // Click on the backdrop (outside the dialog box) closes it; Esc is native.
   licenseDialog.addEventListener("click", (e) => {
     if (e.target === licenseDialog) licenseDialog.close();

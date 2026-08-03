@@ -34,6 +34,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ci # biome ci (lint + format check, no writes)
+      - run: npm run typecheck # tsc --noEmit (strict type check)
       - run: npm run build
         env:
           GIT_SHA: ${{ github.sha }}
