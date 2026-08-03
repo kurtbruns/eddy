@@ -91,10 +91,18 @@ body {
 #sidebar .sub {
   margin: 2px 0 0;
   font-size: 12px;
+  line-height: 1.5;
   color: var(--muted);
 }
 #sidebar .sub code {
   color: var(--accent);
+}
+#sidebar .sub a {
+  color: var(--accent);
+  text-decoration: none;
+}
+#sidebar .sub a:hover {
+  text-decoration: underline;
 }
 #sidebar h2 {
   font-size: 11px;
@@ -351,8 +359,27 @@ footer {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+/* The license notice doubles as the trigger for the attribution modal. Styled
+   as a quiet text affordance, not a chip — it sits in the footer margin. */
 footer .lic {
+  font: inherit;
+  font-size: 11px;
   font-variant: small-caps;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-radius: 4px;
+  padding: 0 2px;
+  cursor: pointer;
+  transition: color 0.12s;
+}
+footer .lic:hover {
+  color: var(--accent);
+  background: none;
+}
+footer .lic:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 /* Build stamp (version + git SHA). Monospaced + selectable so a bug report can
    copy the exact build; muted so it stays out of the way. */
@@ -550,6 +577,136 @@ footer .build:empty {
   color: var(--warn);
   background: color-mix(in srgb, var(--warn) 12%, var(--panel));
   border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+/* Licenses & attribution modal (issue #27). Native <dialog> — focus trap, Esc,
+   and inertness come for free; we only style the box and backdrop. */
+.license-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(80vh, 720px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.license-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.license-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+.license-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.license-close {
+  font-size: 13px;
+  line-height: 1;
+  padding: 6px 8px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+}
+.license-close:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+.license-body {
+  padding: 4px 16px 16px;
+  overflow-y: auto;
+  max-height: calc(min(80vh, 720px) - 52px);
+}
+.license-section {
+  margin-top: 16px;
+}
+.license-section h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+}
+/* Flat list: entries are separated by hairline dividers rather than stacked in
+   cards, so nothing nests inside a filled box. */
+.license-item {
+  padding: 10px 0;
+}
+.license-item + .license-item {
+  border-top: 1px solid var(--line);
+}
+.license-item > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  list-style: none;
+}
+.license-item > summary::-webkit-details-marker {
+  display: none;
+}
+.license-item > summary::before {
+  content: "▸";
+  color: var(--muted);
+  font-size: 10px;
+}
+.license-item[open] > summary::before {
+  content: "▾";
+}
+.license-name {
+  font-weight: 600;
+  font-size: 13px;
+}
+.license-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+.license-by {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.license-links {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.license-link {
+  color: var(--accent);
+  text-decoration: none;
+}
+.license-link:hover {
+  text-decoration: underline;
+}
+.license-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* Full license text: monospaced, wrapped, and scrollable so a long Apache-2.0
+   grant doesn't blow out the modal. A quiet left rule sets it apart as quoted
+   text — no filled box. Selectable for copy/paste. */
+.license-text {
+  margin: 10px 0 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--muted);
 }
 
 /* Understated link in the How-to-use panel — brings dismissed tips back. */

@@ -1945,5 +1945,127 @@ if (buildEl) {
   buildEl.title = `Eddy v${__APP_VERSION__} (${__GIT_SHA__}) — built ${__BUILD_TIME__}`;
 }
 
+// Licenses & attribution modal (issue #27). Eddy's own MIT terms plus the
+// copyright + full license text of every third-party dependency bundled into
+// the shipped JS. The list is generated at build time from the real module
+// graph (see vite-plugin-licenses.js) and fetched lazily the first time the
+// modal opens, so it can never drift from what actually ships — and the heavy
+// license text stays out of the main bundle.
+const licenseBtn = document.getElementById("license-btn");
+const licenseDialog = document.getElementById("license-dialog");
+if (
+  licenseBtn &&
+  licenseDialog &&
+  typeof licenseDialog.showModal === "function"
+) {
+  const licenseBody = document.getElementById("license-body");
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const link = (label, href) => {
+    const a = el("a", "license-link", label);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  };
+
+  // One dependency (or Eddy itself) → a collapsible entry.
+  const renderEntry = (entry, open) => {
+    const item = el("details", "license-item");
+    if (open) item.open = true;
+
+    const summary = el("summary");
+    summary.append(el("span", "license-name", entry.name || "—"));
+    const meta = [entry.version && `v${entry.version}`, entry.license]
+      .filter(Boolean)
+      .join(" · ");
+    if (meta) summary.append(el("span", "license-meta", meta));
+    item.append(summary);
+
+    if (entry.publisher) item.append(el("p", "license-by", entry.publisher));
+
+    const links = [];
+    if (entry.homepage) links.push(link("Home", entry.homepage));
+    if (entry.repository && entry.repository !== entry.homepage)
+      links.push(link("Repository", entry.repository));
+    if (links.length) {
+      const row = el("p", "license-links");
+      links.forEach((a, i) => {
+        if (i) row.append(document.createTextNode(" · "));
+        row.append(a);
+      });
+      item.append(row);
+    }
+
+    if (entry.texts?.length) {
+      for (const t of entry.texts)
+        item.append(el("pre", "license-text", t.text));
+    } else {
+      item.append(
+        el(
+          "p",
+          "license-note",
+          `Full license text not bundled by this package — see its homepage. SPDX: ${entry.license}.`,
+        ),
+      );
+    }
+    return item;
+  };
+
+  const section = (heading, entries, openFirst) => {
+    const sec = el("section", "license-section");
+    sec.append(el("h3", null, heading));
+    entries.forEach((e, i) => {
+      sec.append(renderEntry(e, openFirst && i === 0));
+    });
+    return sec;
+  };
+
+  let loaded = false;
+  const load = async () => {
+    if (loaded) return;
+    try {
+      const res = await fetch("./third-party-licenses.json", {
+        cache: "no-cache",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      licenseBody.replaceChildren();
+      if (data.app) licenseBody.append(section("Eddy", [data.app], true));
+      if (data.thirdParty?.length) {
+        licenseBody.append(
+          section("Bundled third-party code", data.thirdParty, false),
+        );
+      }
+      if (!licenseBody.childElementCount) {
+        licenseBody.append(
+          el("p", "license-note", "No third-party code is bundled."),
+        );
+      }
+      loaded = true;
+    } catch {
+      licenseBody.replaceChildren(
+        el("p", "license-note", "Couldn’t load license information."),
+      );
+    }
+  };
+
+  licenseBtn.addEventListener("click", () => {
+    load();
+    licenseDialog.showModal();
+  });
+  document
+    .getElementById("license-close")
+    .addEventListener("click", () => licenseDialog.close());
+  // Click on the backdrop (outside the dialog box) closes it; Esc is native.
+  licenseDialog.addEventListener("click", (e) => {
+    if (e.target === licenseDialog) licenseDialog.close();
+  });
+}
+
 // Initial sizing + first-load restore are driven by the ResizeObserver above,
 // which fires once the canvas has a real layout size.
