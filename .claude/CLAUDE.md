@@ -1,0 +1,141 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Eddy is an interactive browser editor for **Spiro splines** (Raph Levien's
+curvature-continuous curves), built with **TypeScript** + Vite on top of the
+[`spiro`](https://github.com/be5invis/spiro-js) library. No framework, no
+component tree — a single `<canvas>` app driven by DOM event handlers. It ships
+as a static site on Cloudflare Workers Static Assets.
+
+## Commands
+
+```bash
+npm install        # install deps
+npm run dev        # Vite dev server (default http://localhost:5173)
+npm run build      # production build to dist/
+npm run preview    # serve the built dist/ locally
+
+npm run typecheck  # tsc --noEmit (strict) — no test suite yet
+npm run check      # Biome: lint + format, writing fixes
+npm run ci         # Biome: lint + format check, no writes (what CI runs)
+npm run lint       # Biome lint only
+npm run format     # Biome format only, writing fixes
+```
+
+Push and PR run `npm run ci` + `npm run typecheck` + `npm run build` as the
+quality gate (`.github/workflows/deploy.yml`); a push to `main` then deploys to
+Cloudflare via `wrangler-action`. `npm run deploy` builds and publishes by hand.
+There is a linter and type-checker but **no test suite**.
+
+## Architecture
+
+The editor is **TypeScript under `strict`** (`tsconfig.json`), split into focused
+ES modules under `src/`. Load order flows one way from leaves to the entry, but
+every cross-module reference happens *inside a function body* at call time, so
+the runtime cycles (render↔state, input→commands→history→render) are safe.
+
+| Module | Owns |
+|---|---|
+| `types.ts` | All domain/geometry types (runtime-erased). |
+| `dom.ts` | The element handles + `byId()` / `getVar()` / `ctx`. |
+| `state.ts` | The `state` / `view` / `ui` singletons, coord math (`screenToWorld`), the selection set, and the draw-semantics queries (`drawAnchor`, `endpointRole`). |
+| `solve.ts` | The spiro interop boundary (`solvePath`) + hit-testing/geometry (`hitTest`, `curveHit`, strand sampling). |
+| `render.ts` | `render()` and its `draw*`/`update*` helpers, the cursor, view ops (`zoomAt`/`resetView`), `resize`. |
+| `history.ts` | Snapshot undo/redo (`commit`, `undo`, `redo`). |
+| `persistence.ts` | The versioned localStorage envelope + the onboarding-tips system. |
+| `commands.ts` | The document-mutating actions (connect/close/cut/retype/delete/setTool) + SVG export. |
+| `input.ts` | The pointer/keyboard/wheel handler functions + hover computation. |
+| `main.ts` | Thin entry: **every** `addEventListener`, the `ResizeObserver`, the build stamp, and the license modal. |
+
+The pieces that only make sense together:
+
+- **Document → geometry pipeline.** The document is `state.paths`, an ordered
+  list of `{ points: [{x, y, type}], closed }`. On every render each path is
+  solved *independently* by `solvePath()` (via `spiro`'s
+  `spiroToBezierOnContext`) into bezier "strands", which `render()` strokes to a
+  single `<canvas>`. A path that fails to solve falls back to its control polygon
+  plus a warning — solving must never crash the app.
+
+- **World vs. screen space.** All geometry is stored in **world** coordinates; a
+  `view = {x, y, scale}` transform maps to screen pixels. `screenToWorld` /
+  `worldToScreen` are the boundary. Never store screen coordinates in the document.
+
+- **Explicit tool modes.** Exactly one tool is active (`state.tool`): **Draw**
+  creates/extends paths, **Select** edits existing points. The active tool
+  decides what every canvas gesture means (see SPEC §3). The **draw anchor**
+  (which endpoint you extend from) is persistent state *distinct from* the
+  selection; a drag never moves it.
+
+- **Selection is transient.** `state.selection` is a set of `{path, i}`
+  references — **not** saved and **not** part of undo/redo; after an undo/redo
+  it's re-bound to surviving points by position.
+
+- **History = document snapshots.** `commit()` pushes a JSON snapshot of the
+  paths; each entry also records the draw anchor so undo/redo return you to
+  drawing the same spline. Brush changes and pure selection changes do **not**
+  create history entries — one entry per discrete gesture.
+
+## The `ui` singleton (module split gotcha)
+
+Mutable state shared across modules lives on exported objects — `state`, `view`,
+and `ui` in `state.ts`. **Transient input flags that cross module boundaries
+must go on `ui`** (`ui.altHeld`, `ui.spaceHeld`, `ui.isPanning`, `ui.isMarquee`,
+`ui.hoverType`, `ui.lastMouse`), *not* a module-level `let`: ES-module bindings
+are read-only to importers, so a bare exported `let` can't be reassigned from
+another module, but an object property can be mutated from anywhere. Flags used
+inside a single module only (e.g. the drag bookkeeping in `input.ts`) stay local.
+
+## Persistence & schema versioning
+
+The auto-saved drawing (`localStorage['eddy:drawing']`) is a **version envelope**:
+`{ version, paths }` (`src/persistence.ts`). Only the document is saved — view,
+selection, tool, brush, and active path are transient. All storage access is
+guarded so private-mode / quota errors can't break editing. A returning user
+with a saved drawing opens in **Select**, not Draw.
+
+To change the document shape:
+
+1. Bump `SCHEMA_VERSION` in `src/persistence.ts`.
+2. Add `MIGRATIONS[n]` mapping v(n) → v(n+1) — one function, one concern; never
+   edit a shipped migration.
+
+Unreadable / newer-than-known / unmigratable saves are stashed under
+`eddy:drawing:backup` and treated as "no save", so a schema change can never
+clobber a returning user's work. The schema version (document shape) is distinct
+from the build-time app version / git SHA shown in the footer.
+
+Onboarding **tips** persist their own keys (`eddy:dismissedTips`,
+`eddy:tipShows`) via the same guarded JSON helpers.
+
+## Point types
+
+Three continuity classes, keys **1 / 2 / 3**, stored as `state.paths[].points[].type`:
+`"corner"` (G0), `"g2"` (Smooth), `"g4"` (Flowing) — a strict subset of spiro's
+wider `PointType`. The stored strings differ from the UI labels — see
+`POINT_TYPES` / `TYPE_LABEL` in `state.ts`.
+
+## Authoritative spec — keep it in sync
+
+**`docs/SPEC.md`** is the behavioral contract: every gesture, mode transition,
+edge case, and the full keyboard reference. It describes *behavior*, not
+implementation, and is the source of truth for how the editor should act.
+
+**Any change to interaction behavior must update SPEC.md in the same change** —
+adding a gesture, changing a mode transition, altering a keyboard shortcut, etc.
+Code and spec drifting apart is a bug. Update `README.md` too when the change is
+visible to users (it's the user-facing subset of the spec).
+
+## Conventions
+
+- **TypeScript, `strict: true`.** Prefer real types over `any`; spiro ships its
+  own `.d.ts`, so no shim is needed. Run `npm run typecheck` before finishing.
+- **Biome** owns lint + format (two-space indent, double quotes, semicolons,
+  organized imports). Run `npm run check`; CI fails on any diff.
+- **Keep the module boundaries.** Put new code in the module that owns its
+  concern; cross-module shared mutable flags go on the `ui` singleton (see above).
+  Keep top-level side effects (event listeners, observers) in `main.ts`.
+- The Vite config bridges Claude Code's preview `autoPort` (`.claude/launch.json`)
+  into Vite via the `PORT` env var — don't add a hardcoded `--port` flag.
