@@ -168,12 +168,6 @@ function resize() {
   render();
 }
 
-// Preload the demo only when explicitly requested — via the dev:demo server
-// (VITE_START_DEMO) or a ?demo URL param — so the app otherwise opens blank.
-const wantDemo =
-  import.meta.env.VITE_START_DEMO === "true" ||
-  new URLSearchParams(location.search).has("demo");
-
 // Track the canvas's real size. This also handles the first layout, which in
 // Vite dev happens *after* this module runs (CSS is injected via JS), so we
 // can't trust the canvas to have a size at import time.
@@ -183,8 +177,7 @@ new ResizeObserver(() => {
   resize();
   if (changed && !didInit && canvas.clientWidth > 0) {
     didInit = true;
-    if (wantDemo) loadDemo();
-    else restoreSaved(); // reload the auto-saved drawing, or seed an empty baseline
+    restoreSaved(); // reload the auto-saved drawing, or seed an empty baseline
   }
 }).observe(canvas);
 
@@ -937,7 +930,7 @@ function loadSaved() {
   }
 }
 
-// First-load entry point (non-demo): restore the auto-saved drawing if there is
+// First-load entry point: restore the auto-saved drawing if there is
 // one, otherwise seed an empty history baseline. Either way commit() runs, which
 // establishes history[0] and re-saves (a no-op write for the restored case).
 function restoreSaved() {
@@ -1652,32 +1645,6 @@ function deleteSelected() {
   commit();
 }
 
-function loadDemo() {
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  const cx = w / 2;
-  const cy = h / 2;
-  const r = Math.min(w, h) * 0.28;
-  // a rounded 6-point loop to show off the smoothing
-  const points = [];
-  const n = 6;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
-    const rad = i % 2 === 0 ? r : r * 0.55;
-    points.push({
-      x: cx + Math.cos(a) * rad,
-      y: cy + Math.sin(a) * rad,
-      type: "g2",
-    });
-  }
-  state.paths = [{ points, closed: true }];
-  state.activePath = null;
-  clearSelection();
-  state.activeType = "g2";
-  render();
-  commit();
-}
-
 /* ----------------------------- Export ----------------------------- */
 
 const fmt = (n) => Math.round(n * 100) / 100;
@@ -1799,5 +1766,5 @@ if (buildEl) {
   buildEl.title = `Eddy v${__APP_VERSION__} (${__GIT_SHA__}) — built ${__BUILD_TIME__}`;
 }
 
-// Initial sizing + demo are driven by the ResizeObserver above, which fires
-// once the canvas has a real layout size.
+// Initial sizing + first-load restore are driven by the ResizeObserver above,
+// which fires once the canvas has a real layout size.

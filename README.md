@@ -15,12 +15,6 @@ npm run dev
 Then open the URL Vite prints (default http://localhost:5173). The app opens to
 a blank canvas with the **Draw** tool active — click to start drawing.
 
-To open with a demo curve preloaded, append `?demo` to the URL or run:
-
-```bash
-npm run dev:demo
-```
-
 ## Using the editor
 
 Two tools, switched with the bottom-center toolbar or the keyboard:
