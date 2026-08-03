@@ -12,11 +12,10 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (default http://localhost:5173). The app opens
-to a blank canvas — click to start drawing.
+Then open the URL Vite prints (default http://localhost:5173). The app opens to
+a blank canvas with the **Draw** tool active — click to start drawing.
 
-To open with the demo curve preloaded, either append `?demo` to the URL, or run
-the demo dev server (http://localhost:5174):
+To open with a demo curve preloaded, append `?demo` to the URL or run:
 
 ```bash
 npm run dev:demo
@@ -24,33 +23,60 @@ npm run dev:demo
 
 ## Using the editor
 
-- **Click** empty canvas to add a control point.
-- **Drag** a point to move it — the curve re-solves live.
-- **Click** a point to select it, then choose its knot type.
-- **Backspace / Delete** removes the selected point.
-- Keys **1 / 2 / 3** set the selected point to Corner / G2 / G4.
+Two tools, switched with the bottom-center toolbar or the keyboard:
+
+- **Draw** (`D`) — create and extend paths.
+- **Select** (`A`) — choose, move, retype, and delete existing points.
+
+**Draw**
+
+- **Click** empty canvas to add a point; the path extends from the highlighted
+  endpoint (an arrow shows where the next point will go).
+- **1 / 2 / 3** set the type for *new* points (the brush).
+- **Drag** any point to nudge it — you stay anchored where you were drawing.
+- **Click an endpoint** to draw from it. Click the **opposite end** of the
+  active path to close the loop, or **another path's endpoint** to join the two.
+  Hold **⌥** to draw from that endpoint instead of closing/joining.
+- **Click the curve** to insert a point; **⌥-click** it to cut (open a loop or
+  split a path).
+- **Esc** finishes the current stroke.
+
+**Select**
+
+- **Click** a point to select it; **Shift-click** or **drag a box** to select
+  several (Shift adds to the selection).
+- **Double-click** a point to select its whole path; **⌘/Ctrl+A** selects all.
+- **Drag** to move the selection; **1 / 2 / 3** retype it; **⌫ / Delete** removes it.
+
+**Anywhere**
+
 - **Scroll** to pan, **⌘/Ctrl+scroll** (or pinch) to zoom; **Space-drag** or
   middle-drag also pans. The toolbar's **100%** button resets the view.
 - **⌘/Ctrl+Z** / **⌘/Ctrl+Shift+Z** undo and redo.
 
-### Knot types
+The full interaction model is documented in [docs/SPEC.md](docs/SPEC.md).
 
-Spiro assigns a continuity class to each control point:
+### Point types
 
-| Type   | Meaning                                        |
-| ------ | ---------------------------------------------- |
-| Corner | G0 — a sharp corner, no smoothing              |
-| G2     | Smooth, curvature-continuous                   |
-| G4     | Even smoother (higher-order continuity)        |
+Each control point carries a continuity class, chosen with **1 / 2 / 3**:
 
-At the ends of an **open** path, spiro treats the endpoints as one-sided
-automatically. Toggle **Closed loop** to join the first and last points.
+| Key | Label   | Continuity                                              |
+| --- | ------- | ------------------------------------------------------- |
+| 1   | Corner  | G0 — a sharp corner; the path may break direction here  |
+| 2   | Smooth  | G2 — curvature-continuous, matched locally              |
+| 3   | Flowing | G4 — higher-order continuity; the curve flows through   |
+
+A path is **open** by default; close it into a loop by clicking its opposite
+endpoint while drawing. The **Close path by default** option controls whether a
+plain click on that endpoint closes the loop (or ⌥ does).
 
 ## How it works
 
-The app keeps a plain array of points `{ x, y, type }`. On every edit it hands a
-copy to `spiroToBezier(points, isClosed)`, which returns a list of bezier
-"strands". Those are stroked to a `<canvas>` and can be exported as an SVG path.
+The document is a list of paths, each a plain array of points `{ x, y, type }`.
+On every edit, each path is solved independently by spiro
+(`spiroToBezierOnContext`) into bezier "strands", which are stroked to a
+`<canvas>` and can be exported as an SVG path. The document (only) is auto-saved
+to local storage and restored on load.
 
 ## License
 

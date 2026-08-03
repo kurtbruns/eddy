@@ -63,7 +63,6 @@
         <section>
           <h2>Document</h2>
           <div class="btn-col">
-            <button id="clear-btn">Clear all</button>
             <button id="export-btn" class="primary">Export SVG</button>
           </div>
         </section>
@@ -72,18 +71,21 @@
           <details class="help-details">
             <summary>How to use</summary>
             <ul>
-            <li><b>Click</b> empty canvas to add a point</li>
-            <li><b>Click</b> on the curve to insert a point</li>
-            <li><b>⌥-click</b> the curve to cut it: opens a loop, or splits an open path in two</li>
-            <li><b>Drag</b> a point to move it</li>
-            <li><b>Click</b> a point to select it, then pick a type</li>
-            <li>Press <b>1 / 2 / 3</b> to set Corner / Smooth transition / Flowing</li>
-            <li><b>Esc</b> finishes a spline; next click starts a new one</li>
-            <li>Click an <b>endpoint</b> to draw from that end</li>
-            <li>While drawing, click another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> (⌥-click to draw from it instead)</li>
-            <li><b>Backspace</b> deletes the selected point</li>
-            <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom</li>
-            <li><b>Space-drag</b> or middle-drag to pan</li>
+            <li>Two tools: <b>Draw</b> (D) and <b>Select</b> (A) — switch at the bottom</li>
+            <li class="help-head"><b>Draw</b></li>
+            <li><b>Click</b> empty canvas to add a point; <b>1 / 2 / 3</b> set the type for new points</li>
+            <li><b>Click</b> the curve to insert a point; <b>⌥-click</b> it to cut (open a loop / split a path)</li>
+            <li><b>Drag</b> a point to move it (yes, even mid-draw)</li>
+            <li>Click an <b>endpoint</b> to resume drawing there; another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> — hold <b>⌥</b> to draw from that endpoint instead</li>
+            <li><b>Esc</b> finishes the spline; next click starts a new one</li>
+            <li class="help-head"><b>Select</b></li>
+            <li><b>Click</b> a point to select it, then <b>1 / 2 / 3</b> to retype it</li>
+            <li><b>Drag</b> to move; <b>Shift-click</b> or <b>drag a box</b> to select several (Shift adds)</li>
+            <li><b>Double-click</b> a point to select its whole path; <b>⌘/Ctrl+A</b> selects all</li>
+            <li><b>⌫</b> deletes the selection; <b>Esc</b> clears it</li>
+            <li>To retype the point you just drew, switch to Select (A) and click it</li>
+            <li class="help-head"><b>Anywhere</b></li>
+            <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom · <b>Space-drag</b> or middle-drag to pan</li>
             </ul>
           </details>
         </section>
@@ -116,6 +118,23 @@
           <button id="zoom-out" title="Zoom out">−</button>
           <button id="zoom-reset" title="Reset view">100%</button>
           <button id="zoom-in" title="Zoom in">+</button>
+        </div>
+
+        <div class="canvas-toolbar" id="tool-controls">
+          <div class="type-seg" id="tool-seg">
+            <button data-tool="draw" title="Draw (D)" aria-label="Draw tool (D)">
+              <svg class="tool-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 21 L6 13 L17 2 L22 7 L11 18 Z" />
+              </svg>
+              <kbd class="type-key">D</kbd>
+            </button>
+            <button data-tool="select" title="Select — edit (A)" aria-label="Select tool (A)">
+              <svg class="tool-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 3 L6 19 L10.5 14.5 L13.5 21 L16 20 L13 13.5 L18 13.5 Z" />
+              </svg>
+              <kbd class="type-key">A</kbd>
+            </button>
+          </div>
         </div>
       </main>
     </div>

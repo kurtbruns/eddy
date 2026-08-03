@@ -34,6 +34,10 @@ const INSERT_CURSOR =
 // or split an open path). White under-stroke keeps it visible on any theme.
 const CUT_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='6' cy='18' r='3'/><circle cx='18' cy='18' r='3'/><path d='M8.5 15.5 20 4M15.5 15.5 4 4'/></g></svg>\") 12 12, crosshair";
+// Custom Select arrow — oversized to match the pen cursor's weight, with a white
+// under-outline so it reads on any theme. Hotspot at the tip (top-left).
+const SELECT_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M5 2.5 L5 19.5 L9 15.6 L11.7 21.4 L14 20.4 L11.3 14.8 L16.8 14.8 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 5 3, default";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -53,14 +57,17 @@ const MAX_SCALE = 5;
 
 const state = {
   paths: [], // [{ points: [{x,y,type}], closed }]
+  tool: "draw", // active tool: "draw" | "select" (edit). Transient, like the view.
   activePath: null, // path that empty-clicks append to (null = start a new one)
   drawEnd: "end", // which end of the active path new points extend from: "start" | "end"
-  selected: null, // { path, i } — the selected point
-  activeType: "g2", // knot type given to newly drawn points
+  selection: [], // [{ path, i }] — the set of selected points (Select tool)
+  activeType: "g2", // knot type given to newly drawn points (the Pen brush)
   showPolygon: false,
   closeByDefault: true, // clicking the opposite endpoint closes; ⌥ draws from it instead
   dragging: null, // { path, i } being dragged, or null
+  marquee: null, // { a, b } world-space rubber-band rect while shift-dragging, or null
   hoverConnect: null, // { path, i, kind } endpoint a click would join/close/switch to
+  hoverDraw: null, // { path, i } endpoint a Draw-click would start/resume drawing from
   hoverCut: null, // { path, seg } the segment a ⌥-click would cut out
   notice: null, // { text, kind: "hint" | "warn" | "error" } shown in the canvas corner
 };
@@ -72,6 +79,12 @@ let spaceHeld = false;
 let altHeld = false; // ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint
 let hoverType = null; // point-type segment currently hovered, for its description preview
 let lastMouse = { x: 0, y: 0 };
+let dragLast = null; // world position at the previous drag frame, for delta-based moves
+let isMarquee = false; // a shift-drag rubber-band selection is in progress
+let pressScreen = null; // screen position where the current press began (click-vs-drag)
+let pointerMoved = false; // has the pointer moved past the drag threshold since press?
+let drawPress = null; // { path, i } — a point pressed in Pen; its click action is deferred
+const DRAG_THRESHOLD = 3; // screen px of movement that turns a click into a drag
 
 /* ------------------------------ Setup ----------------------------- */
 
@@ -80,6 +93,60 @@ function getVar(name) {
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const allPoints = () => state.paths.flatMap((p) => p.points);
+
+/* --------------------------- Selection ---------------------------- */
+// The selection is a *set* of points (each { path, i }), edited with the Select
+// tool. One point is the common case; two or more is a multi-selection.
+
+const isSelected = (path, i) => state.selection.some((s) => s.path === path && s.i === i);
+
+function selectSingle(path, i) {
+  state.selection = [{ path, i }];
+}
+function toggleSelection(path, i) {
+  const idx = state.selection.findIndex((s) => s.path === path && s.i === i);
+  if (idx >= 0) state.selection.splice(idx, 1);
+  else state.selection.push({ path, i });
+}
+function clearSelection() {
+  state.selection = [];
+}
+
+/* ------------------------------ Tools ----------------------------- */
+// Two explicit tools remove the modeless ambiguity: the Pen draws (empty clicks
+// extend paths, endpoints resume/join/close, 1-3 set the brush) and Select edits
+// (clicks select, drag moves, marquee rubber-bands, 1-3 retype). What a gesture
+// means is decided by the active tool, not inferred from what's under the cursor.
+
+function setTool(tool) {
+  if (tool !== "draw" && tool !== "select") return;
+  if (tool === state.tool) return;
+  if (tool === "select") {
+    // Open Select with a clean slate. A selection is a deliberate pick, so
+    // entering Select shouldn't fabricate one from where the pen happened to be.
+    state.tool = "select";
+    clearSelection();
+    state.activePath = null;
+    state.drawEnd = "end";
+  } else {
+    // A selected open-path endpoint *is* a deliberate pick, so start drawing from
+    // it; anything else (interior, closed, or multi) starts fresh.
+    const sel = state.selection.length === 1 ? state.selection[0] : null;
+    const endpoint = sel && !sel.path.closed && (sel.i === 0 || sel.i === sel.path.points.length - 1);
+    state.tool = "draw";
+    clearSelection(); // Draw highlights the anchor, not a selection
+    state.activePath = endpoint ? sel.path : null;
+    state.drawEnd = endpoint && sel.i === 0 && sel.path.points.length > 1 ? "start" : "end";
+  }
+  state.dragging = null;
+  state.marquee = null;
+  isMarquee = false;
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  state.hoverCut = null;
+  refreshCursor();
+  render();
+}
 
 let dpr = 1;
 function resize() {
@@ -136,24 +203,24 @@ function hitTest(world) {
   return null;
 }
 
-// The active path's endpoint we're anchored at (drawing from), or null. Join and
-// close are only offered while anchored at an endpoint — a mid-path selection
-// isn't a drawing end, so clicking around it shouldn't join or close anything.
+// The active path's endpoint we're drawing from, or null. Derived from the draw
+// end (Pen tool only) — join/close/switch are offered relative to this anchor.
 function drawAnchor() {
   const a = state.activePath;
-  const s = state.selected;
-  if (!a || !s || s.path !== a) return null;
-  const last = a.points.length - 1;
-  return s.i === 0 || s.i === last ? s : null;
+  if (state.tool !== "draw" || !a || a.closed || a.points.length === 0) return null;
+  const i = state.drawEnd === "start" ? 0 : a.points.length - 1;
+  return { path: a, i };
 }
 
 // Decide what clicking the point `hit` would do, given the current anchor:
-//  - "close"   → the endpoint opposite the anchor, joining the active path into a loop
-//  - "switch"  → the endpoint opposite the anchor, but draw from it instead of closing
-//  - "connect" → a free endpoint of another open spline (merges the two)
-//  - null      → not a valid target (normal select/drag)
-// Only endpoints of open paths qualify; a closed loop has no free ends. On the
-// opposite endpoint, "Close path by default" and ⌥ pick between close and switch.
+//  - "close"    → the endpoint opposite the anchor, joining the active path into a loop
+//  - "switch"   → the endpoint opposite the anchor, but draw from it instead of closing
+//  - "connect"  → a free endpoint of another open spline (merges the two)
+//  - "drawFrom" → a free endpoint of another open spline, but draw from it instead of joining
+//  - null       → not a valid target (normal select/drag)
+// Only endpoints of open paths qualify; a closed loop has no free ends. ⌥ is a
+// consistent "just move my pen to this endpoint" modifier: it turns close→switch
+// on the opposite end, and join→drawFrom on another spline's end.
 function endpointRole(hit) {
   const anchor = drawAnchor();
   if (!anchor) return null;
@@ -167,7 +234,7 @@ function endpointRole(hit) {
     if (i !== opposite || active.points.length < 3) return null;
     return { kind: state.closeByDefault !== altHeld ? "close" : "switch" };
   }
-  return { kind: "connect" };
+  return { kind: altHeld ? "drawFrom" : "connect" };
 }
 
 /* ----------------------------- Solve ------------------------------ */
@@ -314,6 +381,9 @@ function render() {
   if (state.activePath && state.hoverConnect) drawConnectMarkers(activeStrands);
   else if (activeStrands) drawContinuationArrow(activeStrands);
 
+  if (state.hoverDraw) drawDrawFromPreview();
+  if (state.marquee) drawMarquee();
+
   // Aggregate notice across all paths.
   if (allPoints().length === 0) state.notice = null;
   else if (anyError)
@@ -325,8 +395,50 @@ function render() {
   updateNotice();
   updateViewLabel();
   updatePathControls();
+  updateToolButtons();
   emptyHintEl.hidden = allPoints().length > 0;
-  deleteBtn.disabled = !state.selected;
+  deleteBtn.disabled = state.selection.length === 0;
+}
+
+// Reflect the active tool on the bottom-center switcher.
+function updateToolButtons() {
+  document.querySelectorAll("#tool-seg button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tool === state.tool);
+  });
+}
+
+// The rubber-band rectangle for a shift-drag marquee, in world space so it
+// tracks pan/zoom like the rest of the scene.
+function drawMarquee() {
+  const { a, b } = state.marquee;
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  const w = Math.abs(a.x - b.x), h = Math.abs(a.y - b.y);
+  const s = 1 / view.scale;
+  ctx.fillStyle = getVar("--accent");
+  ctx.globalAlpha = 0.08;
+  ctx.fillRect(x, y, w, h);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = getVar("--accent");
+  ctx.lineWidth = 1 * s;
+  ctx.setLineDash([4 * s, 3 * s]);
+  ctx.strokeRect(x, y, w, h);
+  ctx.setLineDash([]);
+}
+
+// Preview for a "draw from this endpoint" hover (#3): a ring on the endpoint plus
+// the continuation arrow, the same affordance used when switching draw ends.
+function drawDrawFromPreview() {
+  const { path, i } = state.hoverDraw;
+  const { strands } = solvePath(path.points, path.closed);
+  const s = 1 / view.scale;
+  const pt = path.points[i];
+  ctx.strokeStyle = getVar("--accent");
+  ctx.fillStyle = getVar("--accent");
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.arc(pt.x, pt.y, 7 * s, 0, Math.PI * 2);
+  ctx.stroke();
+  drawEndArrow(strands, i === 0 ? "start" : "end", "--accent");
 }
 
 // Grid drawn in world space, covering the visible region, so it pans and
@@ -386,14 +498,23 @@ function drawPoints(path) {
   const rSel = 6 / view.scale;
   ctx.lineWidth = 2 / view.scale;
   path.points.forEach((p, i) => {
-    const selected = state.selected && state.selected.path === path && state.selected.i === i;
+    const hi = isHighlighted(path, i);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, selected ? rSel : rBase, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, hi ? rSel : rBase, 0, Math.PI * 2);
     ctx.fillStyle = typeColor(p.type);
     ctx.fill();
-    ctx.strokeStyle = selected ? getVar("--point-sel") : getVar("--point-outline");
+    ctx.strokeStyle = hi ? getVar("--point-sel") : getVar("--point-outline");
     ctx.stroke();
   });
+}
+
+// A point is highlighted when it's part of the Select selection, or — in Draw —
+// when it's the anchor we're extending from. In Draw the highlight follows the
+// anchor, never a point being nudged, so a move reads as temporary.
+function isHighlighted(path, i) {
+  if (state.tool === "select") return isSelected(path, i);
+  const a = drawAnchor();
+  return !!a && a.path === path && a.i === i;
 }
 
 // A small arrow off one end of the active spline, along the curve's outgoing
@@ -567,9 +688,14 @@ function cursorFor(screen) {
   if (isPanning) return "grabbing";
   if (spaceHeld) return "grab";
   if (state.dragging) return "grabbing";
-  if (state.hoverConnect) return "pointer"; // click to join/close
-  if (hitTest(screenToWorld(screen.x, screen.y))) return "grab"; // a point wins
-  if (curveHit(screen)) return altHeld ? "cut" : "insert"; // over the curve: ⌥ cuts, else insert
+  // Select: the oversized arrow, grabbing a point on hover. No pen/insert/cut.
+  if (state.tool === "select") {
+    return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
+  }
+  // Pen: reflect what a click would do — join/close, grab an endpoint, insert/cut, or draw.
+  if (state.hoverConnect) return "pointer";
+  if (hitTest(screenToWorld(screen.x, screen.y))) return "grab";
+  if (curveHit(screen)) return altHeld ? "cut" : "insert";
   return "pen";
 }
 function refreshCursor() {
@@ -577,32 +703,54 @@ function refreshCursor() {
   if (name === currentCursor) return;
   currentCursor = name;
   canvas.style.cursor =
-    name === "pen" ? PEN_CURSOR : name === "insert" ? INSERT_CURSOR : name === "cut" ? CUT_CURSOR : name;
+    name === "pen" ? PEN_CURSOR
+    : name === "insert" ? INSERT_CURSOR
+    : name === "cut" ? CUT_CURSOR
+    : name === "select" ? SELECT_CURSOR
+    : name;
 }
 
 /* ----------------------------- UI --------------------------------- */
 
 function updateStatus() {
   const total = allPoints().length;
+  const sel = state.selection;
   let text;
-  if (state.selected) {
-    const { path, i } = state.selected;
-    const n = state.paths.indexOf(path) + 1;
-    text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
+  if (state.tool === "select" && sel.length > 1) {
+    text = `${sel.length} points selected`;
   } else {
-    const s = state.paths.length;
-    text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
+    // The single point to describe: the selection (Select) or the anchor (Draw).
+    const focus = state.tool === "select" ? sel[0] : drawAnchor();
+    if (focus) {
+      const { path, i } = focus;
+      const n = state.paths.indexOf(path) + 1;
+      text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
+    } else {
+      const s = state.paths.length;
+      text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
+    }
   }
   document.getElementById("status").textContent = text;
 
+  // In Select with points chosen, the toggle reflects the selection's type — the
+  // shared type if they all match, otherwise nothing (a mixed selection is
+  // indeterminate). Otherwise it reflects the brush (the type given to new points).
+  const editing = state.tool === "select" && sel.length > 0;
+  let shownType = state.activeType;
+  if (editing) {
+    const types = new Set(sel.map((s) => s.path.points[s.i].type));
+    shownType = types.size === 1 ? [...types][0] : null;
+  }
   document.querySelectorAll("#type-buttons button").forEach((b) => {
-    b.classList.toggle("active", b.dataset.type === state.activeType);
+    b.classList.toggle("active", b.dataset.type === shownType);
   });
 
-  // Context line makes the dual role explicit: is a pick setting the default for
-  // new points, or retyping the selected one?
-  document.getElementById("type-context").textContent = state.selected
-    ? `Editing point ${state.selected.i + 1}; changing type retypes it.`
+  // Context line spells out the current role of the type control: retype the
+  // selection (Select) or set the brush for new points (Pen).
+  document.getElementById("type-context").textContent = editing
+    ? sel.length > 1
+      ? `Editing ${sel.length} points; changing type retypes them.`
+      : `Editing point ${sel[0].i + 1}; changing type retypes it.`
     : "Sets the type for new points.";
   // Plain-language description of the active type (unless hovering a segment).
   if (!hoverType) {
@@ -680,50 +828,62 @@ function restoreSaved() {
   if (saved && saved.length) {
     state.paths = saved;
     state.activePath = null;
-    state.selected = null;
+    clearSelection();
+    // A returning user is editing existing work, not starting a new stroke — open
+    // in Select so a stray first click doesn't silently append a point.
+    state.tool = "select";
     render();
   }
   commit();
 }
 
 /* --------------------------- History ------------------------------ */
-// Snapshot-based undo/redo of the document (the paths). View, selection, the
-// active path, and the tool type are deliberately not tracked.
+// Snapshot-based undo/redo of the document (the paths). Each entry also records
+// the draw anchor (active path index + draw end) as it was when committed, so
+// undo/redo restore where you were drawing even across structural changes.
 
-let history = [];
+let history = []; // [{ snap, activeIdx, drawEnd }]
 let histIndex = -1;
 
 const snapshot = () => JSON.stringify(state.paths);
 
-// Record the current state as a new history entry (no-op if nothing changed).
+// Record the current state as a new history entry (no-op if the paths are unchanged).
 function commit() {
   const snap = snapshot();
-  if (histIndex >= 0 && history[histIndex] === snap) return;
+  if (histIndex >= 0 && history[histIndex].snap === snap) return;
   history = history.slice(0, histIndex + 1);
-  history.push(snap);
+  history.push({
+    snap,
+    activeIdx: state.activePath ? state.paths.indexOf(state.activePath) : -1,
+    drawEnd: state.drawEnd,
+  });
   histIndex = history.length - 1;
   updateHistoryButtons();
   persist(snap); // auto-save on every committed edit
 }
 
-function restore(snap) {
-  // JSON.parse makes fresh path objects, so the activePath / selected refs
-  // would dangle. Remember their positions and re-bind them to the restored
-  // array — this keeps you drawing the same spline across an undo/redo.
-  const activeIdx = state.activePath ? state.paths.indexOf(state.activePath) : -1;
-  const selPathIdx = state.selected ? state.paths.indexOf(state.selected.path) : -1;
-  const selPointIdx = state.selected ? state.selected.i : -1;
+function restore(entry) {
+  // Keep the *current* selection across undo/redo by re-binding it by index.
+  const selRefs = state.selection.map((s) => ({ pathIdx: state.paths.indexOf(s.path), i: s.i }));
 
-  state.paths = JSON.parse(snap);
+  state.paths = JSON.parse(entry.snap);
   state.dragging = null;
+  state.marquee = null;
+  isMarquee = false;
 
-  state.activePath = activeIdx >= 0 && activeIdx < state.paths.length ? state.paths[activeIdx] : null;
+  // Restore the draw anchor from the entry's own recorded index/end — not by
+  // remapping the current activePath, whose index can have shifted since (e.g. a
+  // join removes a path, sliding every later path's index down by one).
+  state.activePath = entry.activeIdx >= 0 && entry.activeIdx < state.paths.length ? state.paths[entry.activeIdx] : null;
+  state.drawEnd = entry.drawEnd;
 
-  const selPath = selPathIdx >= 0 && selPathIdx < state.paths.length ? state.paths[selPathIdx] : null;
-  state.selected =
-    selPath && selPointIdx >= 0 && selPointIdx < selPath.points.length
-      ? { path: selPath, i: selPointIdx }
-      : null;
+  state.selection = [];
+  for (const r of selRefs) {
+    const path = r.pathIdx >= 0 && r.pathIdx < state.paths.length ? state.paths[r.pathIdx] : null;
+    if (path && r.i >= 0 && r.i < path.points.length) {
+      state.selection.push({ path, i: r.i });
+    }
+  }
 
   render();
 }
@@ -748,6 +908,9 @@ function updateHistoryButtons() {
 canvas.addEventListener("pointerdown", (e) => {
   lastMouse = eventPos(e);
   altHeld = e.altKey;
+  pressScreen = { x: lastMouse.x, y: lastMouse.y };
+  pointerMoved = false;
+  drawPress = null;
 
   // Pan with space+drag or the middle mouse button.
   if (spaceHeld || e.button === 1) {
@@ -763,78 +926,109 @@ canvas.addEventListener("pointerdown", (e) => {
   const world = screenToWorld(lastMouse.x, lastMouse.y);
   const hit = hitTest(world);
 
-  // While anchored at an endpoint, clicking a free endpoint joins/closes/switches.
-  const role = hit && endpointRole(hit);
-  if (role) {
-    canvas.setPointerCapture(e.pointerId);
-    if (role.kind === "close") closeActive();
-    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
-    else connectTo(hit);
-    return;
-  }
+  // The active tool decides what the press means; capture/refresh/render is shared.
+  if (state.tool === "draw") onDrawPointerDown(e, world, hit);
+  else onSelectPointerDown(e, world, hit);
 
-  if (hit) {
-    // Select and move an existing point. Adopt its type as the active type.
-    const prevActive = state.activePath;
-    state.selected = hit;
-    state.activeType = hit.path.points[hit.i].type;
-    state.dragging = hit;
-    if (hit.path.closed) {
-      // A closed loop has no free end to extend, so it isn't a drawing target;
-      // selecting one of its points is for editing only.
-      state.activePath = null;
-    } else {
-      state.activePath = hit.path;
-      // Clicking an endpoint switches the drawing end to it; clicking a mid-path
-      // point keeps the end we were drawing from (defaulting to the tail when we
-      // switch to a different path).
-      const last = hit.path.points.length - 1;
-      if (hit.i === last) state.drawEnd = "end";
-      else if (hit.i === 0) state.drawEnd = "start";
-      else if (hit.path !== prevActive) state.drawEnd = "end";
-    }
-  } else {
-    const insert = curveHit(lastMouse);
-    if (insert && altHeld) {
-      // ⌥-click the curve to cut it there: open a closed loop into one path, or
-      // split an open path into two at the segment under the cursor.
-      canvas.setPointerCapture(e.pointerId);
-      cutAt(insert.path, insert.seg);
-      return;
-    }
-    if (insert) {
-      // Insert a point into the curve under the cursor (open or closed path).
-      insert.path.points.splice(insert.index, 0, { x: insert.world.x, y: insert.world.y, type: state.activeType });
-      state.selected = { path: insert.path, i: insert.index };
-      state.dragging = { path: insert.path, i: insert.index };
-      state.activePath = null; // editing the path, not extending an end
-    } else {
-      // Append to the active open path (at the drawing end), or start a new one.
-      // A closed path can't be appended to, so fall through to a fresh spline.
-      let path = state.activePath;
-      if (!path || path.closed) {
-        path = { points: [], closed: false };
-        state.paths.push(path);
-        state.activePath = path;
-        state.drawEnd = "end";
-      }
-      const pt = { x: world.x, y: world.y, type: state.activeType };
-      let i;
-      if (state.drawEnd === "start") {
-        path.points.unshift(pt);
-        i = 0;
-      } else {
-        path.points.push(pt);
-        i = path.points.length - 1;
-      }
-      state.selected = { path, i };
-      state.dragging = { path, i };
-    }
-  }
   canvas.setPointerCapture(e.pointerId);
   refreshCursor();
   render();
 });
+
+// DRAW: create and extend paths. The highlight + arrow track the draw anchor
+// (the endpoint we extend from), never the point you happen to press — so
+// nudging a point is a transient edit that doesn't disturb where you're drawing.
+function onDrawPointerDown(e, world, hit) {
+  if (hit) {
+    // Arm a drag on the pressed point; defer its click action to pointerup so a
+    // drag moves the point while a clean click still resumes/closes/joins.
+    const isEndpoint = !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1);
+    state.dragging = { path: hit.path, i: hit.i };
+    dragLast = world;
+    drawPress = { path: hit.path, i: hit.i, isEndpoint };
+    return;
+  }
+
+  const insert = curveHit(lastMouse);
+  if (insert && altHeld) {
+    // ⌥-click the curve to cut it: open a closed loop, or split an open path.
+    cutAt(insert.path, insert.seg);
+    return;
+  }
+  if (insert) {
+    // Insert a point into the curve under the cursor (open or closed path).
+    insert.path.points.splice(insert.index, 0, { x: insert.world.x, y: insert.world.y, type: state.activeType });
+    state.dragging = { path: insert.path, i: insert.index };
+    dragLast = world;
+    return;
+  }
+  // Empty canvas: append to the active open path (at the draw end), or start a new one.
+  let path = state.activePath;
+  if (!path || path.closed) {
+    path = { points: [], closed: false };
+    state.paths.push(path);
+    state.activePath = path;
+    state.drawEnd = "end";
+  }
+  const pt = { x: world.x, y: world.y, type: state.activeType };
+  let i;
+  if (state.drawEnd === "start") {
+    path.points.unshift(pt);
+    i = 0;
+  } else {
+    path.points.push(pt);
+    i = path.points.length - 1;
+  }
+  state.dragging = { path, i }; // the new point is the anchor; drag to position it
+  dragLast = world;
+}
+
+// SELECT: choose and move points. Never arms drawing.
+function onSelectPointerDown(e, world, hit) {
+  if (hit) {
+    if (e.shiftKey) {
+      toggleSelection(hit.path, hit.i); // add or remove from a multi-selection
+    } else if (!isSelected(hit.path, hit.i)) {
+      selectSingle(hit.path, hit.i); // plain click replaces the selection…
+    } // …but a plain click on an already-selected point keeps the set, to drag it.
+
+    if (isSelected(hit.path, hit.i)) {
+      state.dragging = { path: hit.path, i: hit.i };
+      dragLast = world;
+    } else {
+      state.dragging = null; // shift-clicked it off — nothing to drag
+    }
+    return;
+  }
+  // Empty press → marquee. Plain replaces the selection, Shift adds to it. A curve
+  // press counts as empty (insert/cut are Pen-only), so nothing else claims it.
+  isMarquee = true;
+  state.marquee = { a: { ...world }, b: { ...world }, additive: e.shiftKey };
+}
+
+// The Draw action for a clean click (no drag) on a point `hit`: join/close/switch
+// while anchored, otherwise resume drawing from an open endpoint. Interior points
+// are a no-op.
+function drawClickAction(hit) {
+  const role = endpointRole(hit);
+  if (role) {
+    if (role.kind === "close") closeActive();
+    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
+    else if (role.kind === "drawFrom") drawFromEndpoint(hit); // ⌥: draw from it, don't join
+    else connectTo(hit);
+    return;
+  }
+  if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+    drawFromEndpoint(hit);
+  }
+}
+
+// Make `hit` (an open endpoint) the active anchor and draw from it.
+function drawFromEndpoint(hit) {
+  state.activePath = hit.path;
+  state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
+  render();
+}
 
 canvas.addEventListener("pointermove", (e) => {
   lastMouse = eventPos(e);
@@ -846,11 +1040,42 @@ canvas.addEventListener("pointermove", (e) => {
     render();
     return;
   }
+  if (isMarquee) {
+    state.marquee.b = screenToWorld(lastMouse.x, lastMouse.y);
+    render();
+    return;
+  }
   if (state.dragging) {
+    // Ignore sub-threshold jitter so a click stays a click (this is how a Draw
+    // point-press decides between "move the point" and "resume/close/join").
+    if (!pointerMoved) {
+      if (Math.hypot(lastMouse.x - pressScreen.x, lastMouse.y - pressScreen.y) < DRAG_THRESHOLD) return;
+      pointerMoved = true;
+      state.hoverConnect = null; // it's a drag, not a click-to-connect
+      // With nothing being drawn, grabbing an endpoint starts drawing from it
+      // (so you can reposition it and keep going). Grabbing an interior point,
+      // or dragging while already drawing, leaves the anchor untouched.
+      if (state.tool === "draw" && drawPress && drawPress.isEndpoint && !drawAnchor()) {
+        state.activePath = drawPress.path;
+        state.drawEnd = drawPress.i === 0 && drawPress.path.points.length > 1 ? "start" : "end";
+      }
+      dragLast = screenToWorld(lastMouse.x, lastMouse.y); // start the delta from here — no jump
+      render();
+      return;
+    }
+    // Move the dragged point(s) by the pointer delta. In Select the whole
+    // selection travels together; in Draw only the grabbed point moves, so the
+    // draw anchor's highlight/arrow stay where they are.
     const world = screenToWorld(lastMouse.x, lastMouse.y);
-    const pt = state.dragging.path.points[state.dragging.i];
-    pt.x = world.x;
-    pt.y = world.y;
+    const dx = world.x - dragLast.x;
+    const dy = world.y - dragLast.y;
+    const moving = state.tool === "select" ? state.selection : [state.dragging];
+    for (const s of moving) {
+      const p = s.path.points[s.i];
+      p.x += dx;
+      p.y += dy;
+    }
+    dragLast = world;
     render();
     return;
   }
@@ -862,18 +1087,34 @@ canvas.addEventListener("pointermove", (e) => {
 
 const sameHover = (a, b) =>
   (!a && !b) || (a && b && a.path === b.path && a.i === b.i && a.kind === b.kind);
+const samePt = (a, b) => (!a && !b) || (a && b && a.path === b.path && a.i === b.i);
 
-// Recompute which endpoint (if any) the next click would join/close/switch to.
-// Depends on ⌥ and the "close by default" option, so it also runs on ⌥ changes.
+// Recompute the Draw hover affordances: which endpoint a click would join/close/
+// switch to (hoverConnect), and — for an endpoint of a path we're not currently
+// drawing — the "draw from here" endpoint (hoverDraw, #3). Depends on ⌥ and
+// "close by default", so it also runs on ⌥ changes.
 function updateHoverConnect() {
   let hover = null;
-  if (drawAnchor()) {
+  let hoverDraw = null;
+  if (state.tool === "draw") {
     const hit = hitTest(screenToWorld(lastMouse.x, lastMouse.y));
-    const role = hit && endpointRole(hit);
-    if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
+    if (drawAnchor()) {
+      const role = hit && endpointRole(hit);
+      // drawFrom previews as the "draw from here" arrow, like a plain resume;
+      // the others (close/switch/join) show their own connect markers.
+      if (role && role.kind === "drawFrom") hoverDraw = { path: hit.path, i: hit.i };
+      else if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
+    }
+    // A free endpoint that isn't a join/close/switch target and isn't the current
+    // anchor: a click there starts/resumes drawing, previewed with the arrow.
+    if (!hover && !hoverDraw && hit && !hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
+      const a = drawAnchor();
+      if (!a || a.path !== hit.path || a.i !== hit.i) hoverDraw = { path: hit.path, i: hit.i };
+    }
   }
-  if (!sameHover(hover, state.hoverConnect)) {
+  if (!sameHover(hover, state.hoverConnect) || !samePt(hoverDraw, state.hoverDraw)) {
     state.hoverConnect = hover;
+    state.hoverDraw = hoverDraw;
     render();
   }
 }
@@ -885,7 +1126,7 @@ const sameCut = (a, b) =>
 // and the cursor is over a curve (not a point), so it also runs on ⌥ changes.
 function updateHoverCut() {
   let cut = null;
-  if (altHeld && !state.dragging && !hitTest(screenToWorld(lastMouse.x, lastMouse.y))) {
+  if (state.tool === "draw" && altHeld && !state.dragging && !hitTest(screenToWorld(lastMouse.x, lastMouse.y))) {
     const c = curveHit(lastMouse);
     if (c) cut = { path: c.path, seg: c.seg };
   }
@@ -898,13 +1139,57 @@ function updateHoverCut() {
 canvas.addEventListener("pointerup", (e) => {
   if (isPanning) {
     isPanning = false;
+  } else if (isMarquee) {
+    finishMarquee();
   } else if (state.dragging) {
     state.dragging = null;
-    commit(); // one history entry per add/move gesture
+    if (state.tool === "draw" && drawPress && !pointerMoved) {
+      drawClickAction(drawPress); // a clean click on a point → the deferred pen action
+    } else {
+      commit(); // an add/insert/move gesture — no-op if nothing actually changed
+    }
+    drawPress = null;
   }
   canvas.releasePointerCapture(e.pointerId);
   refreshCursor();
 });
+
+// Double-click a point (Select tool) to select its whole path (#5).
+canvas.addEventListener("dblclick", (e) => {
+  if (state.tool !== "select") return;
+  const pos = eventPos(e);
+  const hit = hitTest(screenToWorld(pos.x, pos.y));
+  if (!hit) return;
+  state.selection = hit.path.points.map((_, i) => ({ path: hit.path, i }));
+  render();
+});
+
+// Resolve a Select-tool rubber-band. A plain marquee replaces the selection with
+// the points inside; a Shift-marquee adds them. With no movement (a plain click
+// on empty), the plain case clears the selection and the Shift case leaves it be.
+// Selection isn't part of the document, so this never touches history.
+function finishMarquee() {
+  const { a, b, additive } = state.marquee;
+  const minx = Math.min(a.x, b.x), maxx = Math.max(a.x, b.x);
+  const miny = Math.min(a.y, b.y), maxy = Math.max(a.y, b.y);
+  const moved = maxx - minx > 0.01 || maxy - miny > 0.01;
+  const inside = [];
+  if (moved) {
+    for (const path of state.paths) {
+      path.points.forEach((p, i) => {
+        if (p.x >= minx && p.x <= maxx && p.y >= miny && p.y <= maxy) inside.push({ path, i });
+      });
+    }
+  }
+  if (additive) {
+    for (const s of inside) if (!isSelected(s.path, s.i)) state.selection.push(s);
+  } else {
+    state.selection = inside;
+  }
+  isMarquee = false;
+  state.marquee = null;
+  render();
+}
 
 // Wheel: pan by default; zoom (about the cursor) with ctrl/cmd or a pinch.
 canvas.addEventListener(
@@ -942,10 +1227,31 @@ window.addEventListener("keydown", (e) => {
     redo();
     return;
   }
+  if (mod && (e.key === "a" || e.key === "A")) {
+    // Switch to Select first (it may seed the selection from the draw anchor),
+    // then override with every point across all paths.
+    e.preventDefault();
+    setTool("select");
+    state.selection = state.paths.flatMap((p) => p.points.map((_, i) => ({ path: p, i })));
+    render();
+    return;
+  }
   if (mod) return; // leave other shortcuts (copy/paste/etc.) alone
 
   if (e.key === "Escape") {
-    stopDrawing();
+    // Draw: finish the active stroke. Select: clear the selection.
+    if (state.tool === "draw") stopDrawing();
+    else {
+      clearSelection();
+      render();
+    }
+  } else if (e.key === "d" || e.key === "D") {
+    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    setTool("draw");
+  } else if (e.key === "a" || e.key === "A") {
+    // Plain A picks the Select tool (⌘/Ctrl+A — select all — is handled above).
+    if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+    setTool("select");
   } else if (e.key === " ") {
     if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
     e.preventDefault();
@@ -987,11 +1293,12 @@ window.addEventListener("blur", () => {
 // Stop appending to the active spline (next empty click starts a new one) and
 // clear the selection — Escape returns to a clean "nothing in progress" state.
 function stopDrawing() {
-  if (!state.activePath && !state.selected) return;
+  if (!state.activePath && state.selection.length === 0) return;
   state.activePath = null;
   state.drawEnd = "end";
-  state.selected = null;
+  clearSelection();
   state.hoverConnect = null;
+  state.hoverDraw = null;
   state.hoverCut = null;
   refreshCursor();
   render();
@@ -1008,12 +1315,10 @@ function connectTo(hit) {
     // Append after our tail; clicked endpoint must come first.
     const seq = clickedHead ? other.points.slice() : other.points.slice().reverse();
     active.points = active.points.concat(seq);
-    state.selected = { path: active, i: active.points.length - 1 };
   } else {
     // Prepend before our head; clicked endpoint must come last.
     const seq = clickedHead ? other.points.slice().reverse() : other.points.slice();
     active.points = seq.concat(active.points);
-    state.selected = { path: active, i: 0 };
   }
   state.paths.splice(state.paths.indexOf(other), 1);
   state.hoverConnect = null;
@@ -1027,7 +1332,7 @@ function closeActive() {
   state.activePath.closed = true;
   state.activePath = null; // a loop has no free end to extend
   state.drawEnd = "end";
-  state.selected = null;
+  clearSelection();
   state.hoverConnect = null;
   refreshCursor();
   render();
@@ -1052,14 +1357,13 @@ function cutAt(path, seg) {
     // Reopened — make it the active spline so drawing can continue from the tail.
     state.activePath = path;
     state.drawEnd = "end";
-    state.selected = { path, i: path.points.length - 1 };
   } else {
     // Split into two open paths at the edge; both halves keep at least one point.
     const a = { points: pts.slice(0, seg + 1), closed: false };
     const b = { points: pts.slice(seg + 1), closed: false };
     state.paths.splice(state.paths.indexOf(path), 1, a, b);
     state.activePath = null; // a plain cut — not extending either half
-    state.selected = null;
+    clearSelection();
   }
   state.dragging = null;
   state.hoverConnect = null;
@@ -1069,39 +1373,49 @@ function cutAt(path, seg) {
   commit();
 }
 
-// Switch which end of the active spline new points extend from, and anchor the
-// selection there (so join/close become available from that end).
+// Switch which end of the active spline new points extend from (the anchor
+// highlight + arrow follow drawEnd, so join/close become available from that end).
 function setDrawEnd(end) {
   const a = state.activePath;
   if (!a || a.closed || a.points.length < 2) return;
   state.drawEnd = end;
-  state.selected = { path: a, i: end === "start" ? 0 : a.points.length - 1 };
   state.hoverConnect = null;
   refreshCursor();
   render();
 }
 
 function setType(type) {
-  // Becomes the type for future points, and retypes the selected point too.
-  state.activeType = type;
-  if (state.selected) {
-    state.selected.path.points[state.selected.i].type = type;
+  // The tool decides the role: with the Select tool and points chosen, retype
+  // every selected point (leaving the brush alone); otherwise set the Pen brush
+  // for new points without rewriting anything already placed.
+  if (state.tool === "select" && state.selection.length) {
+    for (const s of state.selection) s.path.points[s.i].type = type;
     render();
     commit();
   } else {
-    render(); // tool-only change; nothing to undo
+    state.activeType = type;
+    render(); // brush change; nothing to undo
   }
 }
 
 function deleteSelected() {
-  if (!state.selected) return;
-  const { path, i } = state.selected;
-  path.points.splice(i, 1);
-  if (path.points.length === 0) {
-    state.paths.splice(state.paths.indexOf(path), 1);
-    if (state.activePath === path) state.activePath = null;
+  if (state.selection.length === 0) return;
+  // Group the selected indices by path and splice each path high-to-low so
+  // earlier removals don't shift the indices still to be removed.
+  const byPath = new Map();
+  for (const s of state.selection) {
+    if (!byPath.has(s.path)) byPath.set(s.path, []);
+    byPath.get(s.path).push(s.i);
   }
-  state.selected = null;
+  for (const [path, idxs] of byPath) {
+    idxs.sort((a, b) => b - a);
+    for (const i of idxs) path.points.splice(i, 1);
+    if (path.points.length === 0) {
+      state.paths.splice(state.paths.indexOf(path), 1);
+      if (state.activePath === path) state.activePath = null;
+    }
+  }
+  clearSelection();
   render();
   commit();
 }
@@ -1122,7 +1436,7 @@ function loadDemo() {
   }
   state.paths = [{ points, closed: true }];
   state.activePath = null;
-  state.selected = null;
+  clearSelection();
   state.activeType = "g2";
   render();
   commit();
@@ -1218,15 +1532,11 @@ drawEndSeg.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (b) setDrawEnd(b.dataset.end);
 });
-document.getElementById("delete-btn").addEventListener("click", deleteSelected);
-document.getElementById("clear-btn").addEventListener("click", () => {
-  state.paths = [];
-  state.activePath = null;
-  state.drawEnd = "end";
-  state.selected = null;
-  render();
-  commit();
+document.getElementById("tool-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) setTool(b.dataset.tool);
 });
+document.getElementById("delete-btn").addEventListener("click", deleteSelected);
 document.getElementById("export-btn").addEventListener("click", exportSvg);
 
 undoBtn.addEventListener("click", undo);

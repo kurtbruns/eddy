@@ -1,0 +1,174 @@
+# Spline Experiment — Behavioral Specification
+
+The minimum set of instructions needed to build a drawing app that behaves like this one:
+an interactive editor for **Spiro** splines (curvature-continuous curves) over a pannable,
+zoomable canvas, with two explicit tools — a **Draw** tool and a **Select** tool.
+
+This document describes *behavior*, not implementation. Coordinates are in a **world** space
+mapped to the screen by a view transform `{ x, y, scale }`.
+
+---
+
+## 1. Document model
+
+- The document is an ordered list of **paths**. A path is `{ points: [...], closed: bool }`.
+- A **point** is `{ x, y, type }` in world coordinates. `type` is one of the three point types.
+- A path with `closed: true` is a loop (its last point connects back to its first).
+- At most one path is the **active path** — the one the Draw tool is currently extending.
+- Each path is solved independently into rendered curve geometry. Two or fewer points draw
+  as a straight segment; three or more solve as a Spiro curve.
+
+## 2. Point types
+
+Three knot types, each with a color and a glyph, chosen with keys **1 / 2 / 3**:
+
+| Key | Name    | Meaning                                                             |
+|-----|---------|--------------------------------------------------------------------|
+| 1   | Corner  | G0 — the path may break direction here (a sharp corner).           |
+| 2   | Smooth  | G2 — curvature matches locally; good next to a corner.             |
+| 3   | Flowing | G4 — higher-order continuity; the curve carries through the point. |
+
+New points take the current **brush** type. The brush defaults to Smooth.
+
+## 3. Tools & modes
+
+The app is **explicitly moded**. Exactly one tool is active; it decides what every canvas
+gesture means. This removes the ambiguity of a modeless editor (where clicking an endpoint
+would have to mean both "edit it" and "resume drawing").
+
+- **Draw** — creates and extends paths. Selects nothing for editing.
+- **Select** — chooses, moves, retypes, and deletes existing points. Never draws.
+
+**Switching:** press **D** (Draw) or **A** (Select), or click the tool in the bottom-center
+toolbar (which highlights the active tool). D and A sit under adjacent left-hand fingers, for
+fast toggling while drawing right-handed. (A also matches the "direct selection / edit anchor
+points" tool in Illustrator, Photoshop, and Affinity, which is what this Select tool is.)
+
+- **Default tool is Draw** on a blank document. If a saved drawing is restored on load, open
+  in **Select** (a returning user is editing existing work, not starting a stroke).
+- **Draw → Select:** the active stroke is finished (no active path) and Select opens with
+  nothing selected — a clean slate to choose what to edit. (A selection is a deliberate pick;
+  entering Select shouldn't fabricate one from where the pen happened to be. This is deliberately
+  asymmetric with Select → Draw, where a selected endpoint *is* an explicit choice to carry over.)
+- **Select → Draw:** if a single open-path endpoint is selected, drawing resumes from it (the
+  symmetric inverse of the handoff above); otherwise the selection is cleared and the next
+  empty-canvas click starts a fresh path (or click an endpoint to draw from it).
+- Switching tools never creates an undo entry.
+
+## 4. Draw-mode gestures
+
+- **Empty canvas → add a point.** Extends the active path at its current draw end, or starts
+  a new path if there is none (or the active one is closed). The new point takes the brush type.
+- **1 / 2 / 3 → set the brush** for subsequent points. This never rewrites existing points —
+  including the point just placed. (To retype it, switch to Select.)
+- **The draw anchor** — the endpoint you extend from — is always highlighted and shows the
+  continuation arrow. It is a persistent state, distinct from any selection.
+- **Drag any point → move it** — a *transient* edit that preserves the draw anchor: the
+  highlight and arrow stay put, they never jump to the point being nudged. (A drag is distinct
+  from a click, so this is unambiguous while drawing; a click below the threshold keeps its
+  click meaning.) Exception: when nothing is being drawn, grabbing an *endpoint* starts drawing
+  from it (grabbing an interior point just moves it and stays not-drawing).
+- **Click a path endpoint → resume drawing** from that end (it becomes the active path/draw end).
+- **Hovering an endpoint of a path you're not drawing** previews the "draw from here" arrow (the
+  same affordance as switching draw ends), so it's clear a click will start drawing from it.
+- **Click the opposite endpoint of the active path** (3+ points) → **close** it into a loop by
+  default; with ⌥ held, **switch** the draw end to that endpoint instead. A "Close by default"
+  option flips which of the two is the default.
+- **Click another open path's free endpoint** (while drawing) → **join** the two paths into one;
+  drawing continues from the far end of the merged path. With ⌥, **draw from** that endpoint
+  instead of joining (⌥ consistently means "just move my pen here, don't perform the connect").
+- **Click the curve → insert a point** into that segment.
+- **⌥-click the curve → cut** it: opening a closed loop into one open path, or splitting an open
+  path into two at that segment.
+- **Draw from** control (start/end): choose which end of the active open path new points extend.
+- **Continuation arrow** is shown at the active draw end, indicating where the next point attaches.
+- **Esc** finishes the active stroke (clears the active path); the next empty click starts new.
+
+## 5. Select-mode gestures
+
+- **Click a point → select** just that point. Nothing is armed for drawing.
+- **1 / 2 / 3 → retype** every selected point (leaving the brush unchanged). A selection whose
+  points have differing types shows the type control as indeterminate.
+- **Drag a point → move** it. If multiple points are selected, they all move together by the
+  same delta.
+- **Shift-click a point** → add it to / remove it from the selection.
+- **Drag on empty canvas → marquee** (rubber-band). A plain marquee **replaces** the selection
+  with the points inside; a **Shift**-marquee **adds** them.
+- **Empty click** (no drag) → **clear** the selection (plain) or leave it unchanged (Shift).
+- **Double-click a point → select its whole path.**
+- **⌘/Ctrl+A → select all** points across every path (and switch to Select if needed).
+- **⌫ / Delete → remove** every selected point; a path emptied of points is removed.
+- **Esc** clears the selection.
+
+## 6. Selection model
+
+- The selection is a **set** of points (`{ path, i }` references), independent of the document.
+- A selected point is drawn enlarged with a distinct outline color.
+- The selection is **transient**: it is not saved and not part of undo/redo. Across an undo/redo
+  it is re-bound to the restored points by position where they still exist, and otherwise dropped.
+
+## 7. Editing operations (topology)
+
+- **Insert** — add a point on a curve between two existing points (Draw).
+- **Cut** — remove one edge: opens a closed loop into an open path, or splits an open path into
+  two open paths (Draw, ⌥).
+- **Join** — merge two open paths end-to-end into one (Draw, during drawing).
+- **Close** — connect an open path's ends into a loop (Draw).
+- **Retype** — change selected points' types (Select) or the brush (Draw / empty Select).
+- **Move** — reposition the selection (Select).
+- **Delete** — remove selected points; empty paths disappear (Select).
+
+## 8. View & navigation (tool-independent)
+
+- **Pan:** scroll, Space-drag, or middle-mouse-drag.
+- **Zoom:** ⌘/Ctrl+scroll about the cursor, or the +/−/100% controls. Scale is clamped.
+- **Reset view** (click the zoom percentage): 100% and center the content (or the origin if empty).
+- A world-space **grid** pans and zooms with the drawing.
+
+## 9. Persistence & history
+
+- The **document only** (`paths`) is auto-saved to local storage on every committed edit and
+  restored on load. View, selection, active path, brush, and tool are **not** persisted.
+- **Undo/redo** (⌘Z / ⌘⇧Z / ⌘Y, and toolbar buttons) snapshot the document. One history entry
+  per discrete gesture (a point add, a move, a retype, a cut, a delete, etc.). Brush changes and
+  pure selection changes do not create history entries. Each entry also records the draw anchor
+  (which path and end you were extending) so undo/redo return you to drawing the same spline —
+  even across a structural change like a join that reorders paths.
+
+## 10. Visual feedback
+
+- **Cursors** are tool-specific: Draw shows a pen (draw), a grab over a point, an insert "+" over
+  a curve, scissors with ⌥; Select shows an arrow, a grab over a point. Pan shows a grabbing hand.
+- **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a
+  pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove.
+- **Marquee** draws a dashed rubber-band rectangle. **Selected points** are enlarged/outlined.
+- Optional **control polygon** overlay (toggle); it is force-shown for any path that fails to solve.
+- A corner **notice** surfaces state: an unsolvable-path warning, or a "press Esc to finish" hint
+  while drawing. An empty document shows a "click to add your first point" prompt.
+
+## 11. Keyboard reference
+
+| Key(s)              | Action                                             |
+|---------------------|----------------------------------------------------|
+| D / A               | Draw tool / Select tool                             |
+| 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Draw, retype in Select) |
+| ⌘/Ctrl + A          | Select all points (switches to Select)             |
+| ⌫ / Delete          | Delete the selection (Select)                      |
+| Esc                 | Draw: finish the stroke · Select: clear selection   |
+| ⌘/Ctrl + Z          | Undo                                               |
+| ⌘/Ctrl + ⇧Z / Y     | Redo                                               |
+| Space (hold) + drag | Pan                                                |
+| ⌥ (hold)            | Draw: cut over a curve; flip close⇄switch (opposite end) and join⇄draw-from (another spline's end) |
+
+## 12. Export
+
+Export the solved geometry of all paths as a single SVG `<path>`, sized to a tight bounding box
+of the content (independent of the current pan/zoom).
+
+## 13. Edge cases
+
+- A path that cannot be solved (e.g. coincident points) renders its control polygon and raises a
+  warning notice instead of crashing.
+- A closed loop needs at least 3 points; cutting the "wrap" edge just opens it in place.
+- An empty document shows the first-point prompt and disables selection-dependent controls.
+- Held modifiers (Space/⌥) are released if the window loses focus, so they can't get stuck.
