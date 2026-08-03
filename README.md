@@ -84,9 +84,10 @@ to local storage and restored on load.
 
 ## Deploy
 
-Eddy deploys to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/)
-as static assets — no server-side code. The Vite build output (`./dist`) is
-served directly; see [`wrangler.jsonc`](wrangler.jsonc).
+Eddy runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/)
+as static assets — no server-side code — live at
+**[eddy.kurtbruns.workers.dev](https://eddy.kurtbruns.workers.dev)**. The Vite
+build output (`./dist`) is served directly; see [`wrangler.jsonc`](wrangler.jsonc).
 
 ```bash
 npm run deploy   # vite build && wrangler deploy
