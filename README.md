@@ -39,6 +39,9 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
   Hold **⌥** to draw from that endpoint instead of closing/joining.
 - **Click the curve** to insert a point; **⌥-click** it to cut (open a loop or
   split a path).
+- **⌥-click a point** to delete it (the curve heals) — an interior point, or
+  the endpoint you're currently drawing from. Every other endpoint keeps its
+  connect / draw-from behavior.
 - **Esc** finishes the current stroke.
 
 **Select**

@@ -75,6 +75,7 @@
             <li class="help-head"><b>Draw</b></li>
             <li><b>Click</b> empty canvas to add a point; <b>1 / 2 / 3</b> set the type for new points</li>
             <li><b>Click</b> the curve to insert a point; <b>⌥-click</b> it to cut (open a loop / split a path)</li>
+            <li><b>⌥-click</b> a point to delete it (the curve heals) — interior points, or the end you're drawing from</li>
             <li><b>Drag</b> a point to move it (yes, even mid-draw)</li>
             <li>Click an <b>endpoint</b> to resume drawing there; another spline's endpoint to <b>join</b>; the opposite end <b>closes</b> — hold <b>⌥</b> to draw from that endpoint instead</li>
             <li><b>Esc</b> finishes the spline; next click starts a new one</li>
@@ -106,7 +107,7 @@
           <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
           <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
           <span class="tb-divider"></span>
-          <button id="delete-btn" title="Delete selected point (⌫)" disabled aria-label="Delete point">
+          <button id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />

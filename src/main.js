@@ -38,6 +38,11 @@ const CUT_CURSOR =
 // under-outline so it reads on any theme. Hotspot at the tip (top-left).
 const SELECT_CURSOR =
   "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M5 2.5 L5 19.5 L9 15.6 L11.7 21.4 L14 20.4 L11.3 14.8 L16.8 14.8 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 5 3, default";
+// Trash cursor shown when ⌥-hovering an interior point in Draw, where a click
+// would delete it. A white-filled can body with two ribs, over a white halo and
+// a black outline, so the middle reads solid on any theme.
+const TRASH_CURSOR =
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><path d='M6.5 7l1 12.5h9l1-12.5z' fill='%23fff'/><g fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5'/></g><g fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round'><path d='M10 10.5v6M14 10.5v6'/></g></svg>\") 12 12, auto";
 
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
@@ -237,6 +242,24 @@ function endpointRole(hit) {
   return { kind: altHeld ? "drawFrom" : "connect" };
 }
 
+// A point that isn't a free endpoint of an open path. Closed loops have no free
+// ends, so every point on one counts as interior.
+function isInteriorPoint(hit) {
+  const { path, i } = hit;
+  if (path.closed) return true;
+  return i !== 0 && i !== path.points.length - 1;
+}
+
+// The points ⌥-click deletes in Draw: interior points, plus the one endpoint
+// you're actively drawing from (the anchor). Every other endpoint keeps its
+// connect / draw-from behavior, so ⌥ there still means "move my pen here", not
+// delete.
+function altDeletable(hit) {
+  const a = drawAnchor();
+  if (a && a.path === hit.path && a.i === hit.i) return true; // the active anchor
+  return isInteriorPoint(hit);
+}
+
 /* ----------------------------- Solve ------------------------------ */
 
 const isFinitePt = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -397,6 +420,9 @@ function render() {
   updatePathControls();
   updateToolButtons();
   emptyHintEl.hidden = allPoints().length > 0;
+  // Delete is a Select-tool action on the selection: show it only in Select,
+  // enabled when something is selected.
+  deleteBtn.hidden = state.tool !== "select";
   deleteBtn.disabled = state.selection.length === 0;
 }
 
@@ -692,9 +718,11 @@ function cursorFor(screen) {
   if (state.tool === "select") {
     return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
   }
-  // Pen: reflect what a click would do — join/close, grab an endpoint, insert/cut, or draw.
+  // Pen: reflect what a click would do — delete a point (⌥ over an interior point
+  // or the anchor), join/close, grab an endpoint, insert/cut, or draw.
   if (state.hoverConnect) return "pointer";
-  if (hitTest(screenToWorld(screen.x, screen.y))) return "grab";
+  const hit = hitTest(screenToWorld(screen.x, screen.y));
+  if (hit) return altHeld && altDeletable(hit) ? "trash" : "grab";
   if (curveHit(screen)) return altHeld ? "cut" : "insert";
   return "pen";
 }
@@ -706,6 +734,7 @@ function refreshCursor() {
     name === "pen" ? PEN_CURSOR
     : name === "insert" ? INSERT_CURSOR
     : name === "cut" ? CUT_CURSOR
+    : name === "trash" ? TRASH_CURSOR
     : name === "select" ? SELECT_CURSOR
     : name;
 }
@@ -1018,9 +1047,34 @@ function drawClickAction(hit) {
     else connectTo(hit);
     return;
   }
+  // ⌥-click deletes an interior point or the point you're drawing from (the
+  // anchor); the curve re-solves and heals the gap. Connect-context endpoints
+  // are handled by endpointRole above, so ⌥ keeps its meaning there.
+  if (altHeld && altDeletable(hit)) {
+    deletePointAt(hit.path, hit.i);
+    return;
+  }
   if (!hit.path.closed && (hit.i === 0 || hit.i === hit.path.points.length - 1)) {
     drawFromEndpoint(hit);
   }
+}
+
+// Remove one point (⌥-click in Draw). The remaining points re-solve, so the
+// curve heals through the gap; a path emptied of points is dropped.
+function deletePointAt(path, i) {
+  path.points.splice(i, 1);
+  if (path.points.length === 0) {
+    state.paths.splice(state.paths.indexOf(path), 1);
+    if (state.activePath === path) {
+      state.activePath = null;
+      state.drawEnd = "end";
+    }
+  }
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  refreshCursor();
+  render();
+  commit();
 }
 
 // Make `hit` (an open endpoint) the active anchor and draw from it.
@@ -1152,6 +1206,29 @@ canvas.addEventListener("pointerup", (e) => {
   }
   canvas.releasePointerCapture(e.pointerId);
   refreshCursor();
+});
+
+// A canceled pointer stream (touch interrupted, browser gesture takeover, the
+// window losing the pointer) never delivers a pointerup, which would otherwise
+// leave a pan/marquee/drag half-open. Abort the in-progress gesture cleanly. A
+// cancel isn't a click, so the deferred draw action is dropped, not performed;
+// any point add/move already applied is committed (a no-op if nothing changed).
+canvas.addEventListener("pointercancel", (e) => {
+  const wasDragging = !!state.dragging;
+  isPanning = false;
+  isMarquee = false;
+  state.marquee = null;
+  state.dragging = null;
+  drawPress = null;
+  pointerMoved = false;
+  try {
+    canvas.releasePointerCapture(e.pointerId);
+  } catch {
+    /* capture may already be lost when the cancel fires */
+  }
+  if (wasDragging) commit();
+  refreshCursor();
+  render();
 });
 
 // Double-click a point (Select tool) to select its whole path (#5).

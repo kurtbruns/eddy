@@ -263,6 +263,9 @@ footer .lic { font-variant: small-caps; }
 }
 .canvas-toolbar button:hover { background: var(--btn-hover); }
 .canvas-toolbar button:disabled:hover { background: transparent; }
+/* The button's display:flex would otherwise beat the [hidden] attribute's
+   default display:none, so a hidden toolbar button would still show. */
+.canvas-toolbar button[hidden] { display: none; }
 .tb-divider { width: 1px; align-self: stretch; margin: 2px; background: var(--line); }
 #zoom-reset { min-width: 52px; font-size: 13px; font-variant-numeric: tabular-nums; }
 
