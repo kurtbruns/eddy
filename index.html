@@ -9,7 +9,12 @@
     <div id="app">
       <aside id="sidebar">
         <h1>Eddy</h1>
-        <p class="sub">Spiro curves via <code>spiro</code></p>
+        <p class="sub">
+          Draw smooth splines, based on
+          <a href="https://www.levien.com/spiro/" target="_blank" rel="noopener noreferrer">Spiro</a>
+          by
+          <a href="https://levien.com" target="_blank" rel="noopener noreferrer">Raph Levien</a>
+        </p>
 
         <section>
           <h2>Point type</h2>
@@ -88,7 +93,9 @@
           <span id="status">0 points</span>
           <span class="meta">
             <span id="build" class="build"></span>
-            <span class="lic">MIT</span>
+            <button type="button" id="license-btn" class="lic" title="Licenses &amp; attribution">
+              MIT
+            </button>
           </span>
         </footer>
       </aside>
@@ -142,6 +149,16 @@
         </div>
       </main>
     </div>
+
+    <dialog id="license-dialog" class="license-dialog" aria-labelledby="license-title">
+      <div class="license-head">
+        <h2 id="license-title" class="license-title">Licenses &amp; attribution</h2>
+        <button type="button" id="license-close" class="license-close" aria-label="Close">✕</button>
+      </div>
+      <div class="license-body" id="license-body">
+        <p class="license-note">Loading…</p>
+      </div>
+    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

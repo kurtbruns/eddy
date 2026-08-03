@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
+import thirdPartyLicenses from "./vite-plugin-licenses.js";
 
 // Bridge Claude Code's preview autoPort (.claude/launch.json) into Vite.
 //
@@ -36,11 +37,14 @@ function gitSha() {
   return "dev";
 }
 
+const buildTime = new Date().toISOString();
+
 export default defineConfig({
+  plugins: [thirdPartyLicenses({ buildTime })],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __GIT_SHA__: JSON.stringify(gitSha()),
-    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    __BUILD_TIME__: JSON.stringify(buildTime),
   },
   server: {
     port: envPort ?? 5173,
