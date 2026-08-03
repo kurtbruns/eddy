@@ -1196,6 +1196,7 @@ function updateHoverCut() {
 }
 
 canvas.addEventListener("pointerup", (e) => {
+  lastMouse = eventPos(e);
   if (isPanning) {
     isPanning = false;
   } else if (isMarquee) {
@@ -1208,6 +1209,11 @@ canvas.addEventListener("pointerup", (e) => {
       commit(); // an add/insert/move gesture — no-op if nothing actually changed
     }
     drawPress = null;
+    // A drag clears the connect/draw-from affordance mid-move; recompute it at the
+    // release point so it re-surfaces immediately (no pointermove fires until the
+    // mouse actually moves again — e.g. after nudging another spline's endpoint).
+    updateHoverConnect();
+    updateHoverCut();
   }
   canvas.releasePointerCapture(e.pointerId);
   refreshCursor();
