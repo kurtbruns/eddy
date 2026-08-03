@@ -1,7 +1,7 @@
 ---
 name: upgrade-dependencies
-description: Upgrade this repo's npm build/dev tooling or clear a security advisory, reading the release notes and advisory and inspecting what moves before anything is applied, then verifying the Biome check and Vite build stay green. Use when the user asks to upgrade or bump packages, run npm audit, fix vulnerabilities or advisories, or update the lockfile.
-allowed-tools: Read, Edit, Grep, Glob, WebFetch, Bash(npm:*), Bash(npx:*), Bash(git diff:*), Bash(git status:*), Bash(git log:*), Bash(git ls-files:*)
+description: Upgrade this repo's npm build/dev tooling or clear a security advisory, reading the release notes and advisory and vetting exactly what would land — publish age against a cooldown, provenance, install scripts — before anything is applied, then verifying the Biome check and Vite build stay green. Use when the user asks to upgrade or bump packages, run npm audit, fix vulnerabilities or advisories, or update the lockfile.
+allowed-tools: Read, Edit, Grep, Glob, WebFetch, Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(git diff:*), Bash(git status:*), Bash(git log:*), Bash(git ls-files:*)
 ---
 
 # Upgrade dependencies
@@ -9,6 +9,8 @@ allowed-tools: Read, Edit, Grep, Glob, WebFetch, Bash(npm:*), Bash(npx:*), Bash(
 Move this repo's npm packages — `vite` and `wrangler` (the build + deploy tooling), `@biomejs/biome` (the lint/format gate), and the runtime `spiro` dependency — to newer versions, or clear a security advisory, without changing what the app builds or ships. This is occasional maintenance.
 
 The user here is the developer, so report in technical terms — package names, versions, diffs. But hold the discipline of **one gate**: investigate as much as you like in Stage 1, and change no file, run no `npm install`, until the user has seen what you found and said go.
+
+**The real risk is haste, not the advisory.** The dangerous path is treating this as "make `npm audit` shut up as fast as possible" — because the fastest fix (`npm audit fix --force`, or grabbing the newest release the moment it lands) is how you pull in a breaking major blind, or install a freshly-published version during the window when a supply-chain compromise is live but not yet disclosed. Your job is to be the careful reader the user doesn't have time to be: read what actually lands, check its age and provenance, and when the safe move is to *wait*, say so and wait. A cleared `npm audit` that introduced a new exposure is a worse outcome than the advisory you started with.
 
 **npm only.** Never add a `yarn.lock` — this repo is npm, and a second lockfile silently resolves a divergent tree that `npm audit` never inspects.
 
@@ -52,19 +54,39 @@ Don't combine these in a single pass — each is a separate run of the skill if 
 - **Move within existing ranges** → `npm update`.
 - **Major bump** → `npm i <pkg>@<version>`, one package at a time.
 
-### 3. Read what changed
+### 3. Read and vet exactly what would land
 
-For each package that will actually move, read the release notes and any advisory — this is the part the user specifically wants done before anything is applied:
+First get the *actual* list of versions that would land — not just the top-level package, but every transitive that moves with it. Supply-chain compromises almost always ride in on a transitive dep, so vet the whole set, not just the name the user typed. `--dry-run` resolves and prints the plan while writing nothing:
+
+```bash
+npm i <pkg>@<ver> --dry-run    # major bump: shows added/changed/removed + blocked install scripts
+npm audit fix --dry-run        # advisory pass: shows what it would (or wouldn't) change in-range
+npm update --dry-run           # in-range moves
+```
+
+Then, for each version that would actually move:
 
 - **Advisories:** open the GHSA URL from `npm audit` (WebFetch the `https://github.com/advisories/GHSA-…` link). Note what the vulnerability is, whether this repo is even exposed — place the vulnerable package with the *reachability* test above (bundled into `./dist` vs build/dev-only) — and what version clears it.
 - **Release notes:** for a version move, read the CHANGELOG or GitHub releases between current and target (`npm view <pkg> repository.url` to find the repo). Pull out breaking changes and anything touching build output or config.
-- **Provenance of what lands:**
+- **Publish age — the cooldown check.** A version published *days* ago is the highest-risk window for a supply-chain compromise: the malicious release is live but no advisory exists yet, so `npm audit` is silent. Check the age of every version that would land:
 
   ```bash
-  npm view <pkg>@<ver> --json    # returns an array — index [0] before reading fields; check maintainer + scripts
+  npm view <pkg> --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const v=Array.isArray(j)?j[0]:j;const ver=process.argv[1];const t=v.time[ver];console.log(`${ver} published ${t.slice(0,10)} — ${Math.floor((Date.now()-Date.parse(t))/86400000)} days ago`)})' <ver>
   ```
 
-  Install scripts are the main way a package executes on this machine. npm blocks them and lists them at install time. **`esbuild` and `workerd` (Wrangler's runtime, prebuilt binary) are expected** to appear as blocked build scripts on this repo — leave them. Anything *else* in that list is worth investigating before you accept the change.
+  **Default cooldown: 14 days.** Anything younger is a flag, not a veto — weigh its age against how severe and how *reachable* the advisory it fixes actually is:
+  - Young version + dev-only / unreachable advisory (the usual case here) → **the right move is to wait.** Don't take a fresh release to silence an advisory that can't touch production. Tell the user the date the version clears cooldown and stop — re-running the skill after that date is the whole plan (see step 5).
+  - Young version + a severe advisory that genuinely reaches `spiro`/the browser → waiting has a real cost; surface both the compromise-window risk and the advisory risk and let the user decide with eyes open.
+- **Provenance & install scripts — what could execute or was tampered with:**
+
+  ```bash
+  npm audit signatures           # registry signatures + build attestations for the installed tree
+  npm view <pkg>@<ver> --json    # array → index [0]; check .dist.attestations, .maintainers, .scripts
+  ```
+
+  - **Attestations/signatures:** a package that *had* provenance and suddenly ships a version without it, or a failed signature, is a tamper signal — investigate before accepting.
+  - **Install scripts** are the main way a package executes on this machine, and the classic compromise payload. npm blocks them and lists them at install time. **`fsevents`, `esbuild`, and `workerd` (Wrangler's runtime, prebuilt binary) are expected** to appear as blocked build scripts on this repo — leave them. A *new* install script on a package that never had one, or anything else in that list, is worth investigating before you accept the change.
+  - **Maintainer change** on a package right before a suspicious release is a known compromise pattern — note it if `.maintainers` looks different from what you'd expect.
 
 ### 4. Judge whether it can move the built app
 
@@ -81,12 +103,13 @@ Name which bucket each moving package falls in; you'll use it to decide which St
 
 Summarize for the user, then stop and wait for an explicit go:
 
-- The **one kind of change** this pass makes, and the exact packages that move (from → to).
-- What you read in step 3: the advisory in plain terms, whether this repo is exposed (bundled vs build/dev-only), any breaking notes, anything unexpected in provenance.
+- The **one kind of change** this pass makes, and the exact packages that move (from → to) — including transitives from the `--dry-run`.
+- What you read in step 3: the advisory in plain terms, whether this repo is exposed (bundled vs build/dev-only), any breaking notes.
+- **Security posture of what lands:** the age of each moving version against the 14-day cooldown, provenance/signature status, and whether the blocked-scripts list is only the expected `fsevents`/`esbuild`/`workerd`. Call out anything young or unattested explicitly — this is the part a hurried `audit fix` skips.
 - Whether step 4 flagged anything that **ships to the browser** (`spiro`) or changes **build output / deploy config** (so the user knows a build check or a dry-run is coming).
 - Any bump that needs their judgment (see *Bumps that are projects, not bumps* below) — surface it, don't fold it in silently.
 
-Offer the natural choices: proceed as described, narrow it (e.g. advisories only, skip the breaking one), or not now. Change nothing until they answer. A "no" ends the skill with zero edits.
+Offer the natural choices: proceed as described, narrow it (e.g. advisories only, skip the breaking one), **wait out a cooldown** (a legitimate outcome, not a failure — name the date the version clears and end the pass), or not now. Change nothing until they answer. A "no", or a decision to wait, ends the skill with zero edits.
 
 ---
 
@@ -141,7 +164,7 @@ Lead with anything unexpected rather than burying it under a green result. State
 
 Some upgrades change more than a version number, and folding one into a routine pass is how a green `audit fix` quietly reshapes the tree or breaks the build. Recognize them by **class**, and surface them at the gate as their own single-package upgrade:
 
-- **A `--force`-only advisory fix.** When `npm audit`'s `fixAvailable` is an object naming a new major (`isSemVerMajor: true`, "which is a breaking change"), the "fix" is a major bump the advisory happens to require. The current tree is exactly this: the `esbuild` advisory's fix is `vite@8`, and the `undici` advisory's fix is a `wrangler` major — both breaking, both for **build/dev-only** advisories that never reach the browser. Weigh a breaking major against how severe and how *reachable* the advisory actually is before taking it blind.
+- **A `--force`-only advisory fix.** When `npm audit`'s `fixAvailable` is an object naming a new major (`isSemVerMajor: true`, "which is a breaking change"), the "fix" is a major bump the advisory happens to require. The current tree is exactly this: the `esbuild` advisory's fix is `vite@8`, and the `undici` advisory's fix is a `wrangler` major — both breaking, both for **build/dev-only** advisories that never reach the browser, and (at the time of writing) both freshly published inside the cooldown window. That combination — a young breaking major fixing an unreachable advisory — is the textbook case for *not* taking it blind. Weigh a breaking major against how severe and how *reachable* the advisory actually is.
 - **A bundler major that changes output or config.** A `vite`/`esbuild` major can change chunking, minification, or the `vite.config` shape. That's its own upgrade with its own build check, not an advisory-pass side effect.
 - **A deploy-tooling major.** A `wrangler` major can change `wrangler.jsonc` handling or the assets/deploy flow — verify with `--dry-run`, on its own, not folded into an advisory sweep.
 - **A formatter major that rewrites the tree.** A `@biomejs/biome` major can reformat every file; the diff is enormous and unrelated to any advisory. Keep it out.
@@ -152,5 +175,7 @@ The through-line: **if the change would reach past `package-lock.json` into `pac
 
 - **A green `npm run ci` proves nothing about the build or the app.** Biome is lint + format only. The `npm run build` (step 9) and, for a `spiro` bump, actually loading the app are the only things that prove a build- or render-sensitive bump didn't move output.
 - **Nothing runs in production, so reachability = "is it bundled?"** The esbuild/undici advisories are build/dev-machine only; a `spiro` advisory is the one that ships to browsers. Don't take a breaking major to clear a dev-only advisory without weighing that.
+- **`npm audit` can't see a live supply-chain compromise.** It only knows *disclosed* advisories, so a freshly-compromised version is invisible until someone files a GHSA — often days later. The cooldown check (step 3) and the provenance/install-script checks are what cover that blind spot; a clean `npm audit` is not evidence a just-published version is safe. When the safe call is to wait out the cooldown, waiting *is* the deliverable — not a half-finished pass.
+- **`--dry-run` before you trust the diff.** The package the user named is rarely the only thing that moves; resolve the full set read-only first so a transitive doesn't slip in unvetted.
 - **Never deploy from this skill.** Use `wrangler deploy --dry-run` to validate config; a real `wrangler deploy` publishes to production Cloudflare.
 - **Nothing ships from here.** This skill leaves the tree uncommitted by design; hand back and let the normal git flow commit and push.
