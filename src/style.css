@@ -351,11 +351,6 @@ footer {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-footer .meta {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
 footer .lic {
   font-variant: small-caps;
 }
@@ -464,12 +459,40 @@ footer .build:empty {
   display: none;
 }
 
-/* Corner notice / error message over the drawing pane */
-.notice {
+/* Live status readout, docked bottom-left of the canvas (design-tool style):
+   the document summary, or the focused point's spline/index/type. Quiet and
+   non-interactive so it never competes with the drawing or blocks a click. */
+.canvas-status {
   position: absolute;
   left: 16px;
   bottom: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  pointer-events: none;
+  user-select: none;
+  /* Stop short of the bottom-center tool switcher: half the canvas minus the
+     switcher's half-width and a gap. On roomy canvases the full readout fits;
+     on narrow ones the trailing type ellipsizes while the index stays visible. */
+  max-width: calc(50% - 82px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Contextual banner over the drawing pane — draw hints and solve warnings.
+   Docked top-center (between the top-corner toolbars) so it reads as an
+   instruction/alert, clear of the persistent bottom-left status readout. */
+.notice {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
   max-width: 280px;
+  text-align: center;
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.4;
