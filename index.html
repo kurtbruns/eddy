@@ -15,7 +15,7 @@
           <h2>Point type</h2>
           <p class="hint" id="type-context">Sets the type for new points.</p>
           <div class="type-seg" id="type-buttons">
-            <button data-type="corner" title="G0 — sharp corner (press 1)">
+            <button type="button" data-type="corner" title="G0 — sharp corner (press 1)">
               <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
                 <path d="M4,16 L15,8 L26,16" />
                 <circle class="type-knot" cx="15" cy="8" r="2.4" />
@@ -23,7 +23,7 @@
               <span class="type-name">Corner</span>
               <kbd class="type-key">1</kbd>
             </button>
-            <button data-type="g2" title="G2 — curvature-continuous, local (press 2)">
+            <button type="button" data-type="g2" title="G2 — curvature-continuous, local (press 2)">
               <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
                 <path d="M4,15 Q15,7 26,15" />
                 <circle class="type-knot" cx="15" cy="11" r="2.4" />
@@ -31,7 +31,7 @@
               <span class="type-name">Smooth</span>
               <kbd class="type-key">2</kbd>
             </button>
-            <button data-type="g4" title="G4 — higher-order continuity, flowing (press 3)">
+            <button type="button" data-type="g4" title="G4 — higher-order continuity, flowing (press 3)">
               <svg class="type-glyph" viewBox="0 0 30 22" aria-hidden="true">
                 <path d="M4,17 C10,4 20,18 26,7" />
                 <circle class="type-knot" cx="15" cy="11" r="2.4" />
@@ -56,7 +56,7 @@
         <section>
           <h2>Document</h2>
           <div class="btn-col">
-            <button id="export-btn" class="primary">Export SVG</button>
+            <button type="button" id="export-btn" class="primary">Export SVG</button>
           </div>
         </section>
 
@@ -97,17 +97,17 @@
         <div id="notice" class="notice" hidden></div>
 
         <div class="canvas-toolbar" id="edit-controls">
-          <button id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
-          <button id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
+          <button type="button" id="undo-btn" title="Undo (⌘/Ctrl+Z)" disabled>↺</button>
+          <button type="button" id="redo-btn" title="Redo (⌘/Ctrl+Shift+Z)" disabled>↻</button>
           <span class="tb-divider" id="edit-divider"></span>
-          <button id="draw-end-btn" title="Draw from the other end" aria-label="Draw from the other end" hidden>
+          <button type="button" id="draw-end-btn" title="Draw from the other end" aria-label="Draw from the other end" hidden>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5" />
               <path d="M20 16H5M8.5 12.5 5 16l3.5 3.5" />
             </svg>
           </button>
-          <button id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">
+          <button type="button" id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
@@ -116,20 +116,20 @@
         </div>
 
         <div class="canvas-toolbar" id="view-controls">
-          <button id="zoom-out" title="Zoom out">−</button>
-          <button id="zoom-reset" title="Reset view">100%</button>
-          <button id="zoom-in" title="Zoom in">+</button>
+          <button type="button" id="zoom-out" title="Zoom out">−</button>
+          <button type="button" id="zoom-reset" title="Reset view">100%</button>
+          <button type="button" id="zoom-in" title="Zoom in">+</button>
         </div>
 
         <div class="canvas-toolbar" id="tool-controls">
           <div class="type-seg" id="tool-seg">
-            <button data-tool="draw" title="Draw (D)" aria-label="Draw tool (D)">
+            <button type="button" data-tool="draw" title="Draw (D)" aria-label="Draw tool (D)">
               <svg class="tool-glyph" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 21 L6 13 L17 2 L22 7 L11 18 Z" />
               </svg>
               <kbd class="type-key">D</kbd>
             </button>
-            <button data-tool="select" title="Select — edit (A)" aria-label="Select tool (A)">
+            <button type="button" data-tool="select" title="Select — edit (A)" aria-label="Select tool (A)">
               <svg class="tool-glyph" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 3 L6 19 L10.5 14.5 L13.5 21 L16 20 L13 13.5 L18 13.5 Z" />
               </svg>

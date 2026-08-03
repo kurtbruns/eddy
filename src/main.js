@@ -558,9 +558,10 @@ function drawPolygon(path) {
   ctx.lineWidth = 1 / view.scale;
   ctx.setLineDash([4 / view.scale, 4 / view.scale]);
   ctx.beginPath();
-  path.points.forEach((p, i) =>
-    i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y),
-  );
+  path.points.forEach((p, i) => {
+    if (i) ctx.lineTo(p.x, p.y);
+    else ctx.moveTo(p.x, p.y);
+  });
   if (path.closed) ctx.closePath();
   ctx.stroke();
   ctx.setLineDash([]);
@@ -941,7 +942,7 @@ function loadSaved() {
 // establishes history[0] and re-saves (a no-op write for the restored case).
 function restoreSaved() {
   const saved = loadSaved();
-  if (saved && saved.length) {
+  if (saved?.length) {
     state.paths = saved;
     state.activePath = null;
     clearSelection();
@@ -1052,7 +1053,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const hit = hitTest(world);
 
   // The active tool decides what the press means; capture/refresh/render is shared.
-  if (state.tool === "draw") onDrawPointerDown(e, world, hit);
+  if (state.tool === "draw") onDrawPointerDown(world, hit);
   else onSelectPointerDown(e, world, hit);
 
   canvas.setPointerCapture(e.pointerId);
@@ -1063,7 +1064,7 @@ canvas.addEventListener("pointerdown", (e) => {
 // DRAW: create and extend paths. The highlight + arrow track the draw anchor
 // (the endpoint we extend from), never the point you happen to press — so
 // nudging a point is a transient edit that doesn't disturb where you're drawing.
-function onDrawPointerDown(e, world, hit) {
+function onDrawPointerDown(world, hit) {
   if (hit) {
     // Arm a drag on the pressed point; defer its click action to pointerup so a
     // drag moves the point while a clean click still resumes/closes/joins.
@@ -1702,7 +1703,7 @@ function toSvgSubpath(strands, closed) {
       d += ` L ${fmt(s.end.x)} ${fmt(s.end.y)}`;
     }
   }
-  return closed ? d + " Z" : d;
+  return closed ? `${d} Z` : d;
 }
 
 function exportSvg() {
