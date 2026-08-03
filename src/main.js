@@ -2,7 +2,7 @@ import { spiroToBezierOnContext } from "spiro";
 import "./style.css";
 
 /* ------------------------------------------------------------------ *
- * Spline Experiment — an interactive Spiro-curve editor.
+ * Eddy, an interactive Spiro-curve editor.
  *
  * The document is a list of *paths*, each { points: [{x,y,type}], closed }.
  * Points live in world coordinates; a view transform { x, y, scale } maps
@@ -823,7 +823,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", ren
 // reload. Only the document (state.paths) is stored — the same JSON payload the
 // history system snapshots. View, selection, and tool state are transient.
 
-const STORAGE_KEY = "spline-experiment:drawing";
+const STORAGE_KEY = "eddy:drawing";
 
 // Persist a JSON snapshot of the paths. Guarded because localStorage can be
 // unavailable (private mode) or throw on quota; a failed save must never

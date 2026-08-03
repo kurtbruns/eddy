@@ -1,6 +1,6 @@
-# Spline Experiment
+# Eddy
 
-An interactive web editor for drawing **Spiro splines** — Raph Levien's
+Eddy is an interactive web editor for drawing **Spiro splines** — Raph Levien's
 curvature-continuous curves — in the browser. Built on
 [spiro](https://github.com/be5invis/spiro-js), a JavaScript/TypeScript port of
 Raph Levien's Spiro.
