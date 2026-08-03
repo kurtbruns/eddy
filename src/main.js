@@ -839,38 +839,44 @@ function restoreSaved() {
 }
 
 /* --------------------------- History ------------------------------ */
-// Snapshot-based undo/redo of the document (the paths). View, selection, the
-// active path, and the tool type are deliberately not tracked.
+// Snapshot-based undo/redo of the document (the paths). Each entry also records
+// the draw anchor (active path index + draw end) as it was when committed, so
+// undo/redo restore where you were drawing even across structural changes.
 
-let history = [];
+let history = []; // [{ snap, activeIdx, drawEnd }]
 let histIndex = -1;
 
 const snapshot = () => JSON.stringify(state.paths);
 
-// Record the current state as a new history entry (no-op if nothing changed).
+// Record the current state as a new history entry (no-op if the paths are unchanged).
 function commit() {
   const snap = snapshot();
-  if (histIndex >= 0 && history[histIndex] === snap) return;
+  if (histIndex >= 0 && history[histIndex].snap === snap) return;
   history = history.slice(0, histIndex + 1);
-  history.push(snap);
+  history.push({
+    snap,
+    activeIdx: state.activePath ? state.paths.indexOf(state.activePath) : -1,
+    drawEnd: state.drawEnd,
+  });
   histIndex = history.length - 1;
   updateHistoryButtons();
   persist(snap); // auto-save on every committed edit
 }
 
-function restore(snap) {
-  // JSON.parse makes fresh path objects, so the activePath / selection refs
-  // would dangle. Remember their positions and re-bind them to the restored
-  // array — this keeps you drawing the same spline across an undo/redo.
-  const activeIdx = state.activePath ? state.paths.indexOf(state.activePath) : -1;
+function restore(entry) {
+  // Keep the *current* selection across undo/redo by re-binding it by index.
   const selRefs = state.selection.map((s) => ({ pathIdx: state.paths.indexOf(s.path), i: s.i }));
 
-  state.paths = JSON.parse(snap);
+  state.paths = JSON.parse(entry.snap);
   state.dragging = null;
   state.marquee = null;
   isMarquee = false;
 
-  state.activePath = activeIdx >= 0 && activeIdx < state.paths.length ? state.paths[activeIdx] : null;
+  // Restore the draw anchor from the entry's own recorded index/end — not by
+  // remapping the current activePath, whose index can have shifted since (e.g. a
+  // join removes a path, sliding every later path's index down by one).
+  state.activePath = entry.activeIdx >= 0 && entry.activeIdx < state.paths.length ? state.paths[entry.activeIdx] : null;
+  state.drawEnd = entry.drawEnd;
 
   state.selection = [];
   for (const r of selRefs) {
