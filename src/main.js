@@ -47,6 +47,8 @@ const TRASH_CURSOR =
 const canvas = document.getElementById("canvas");
 const ctx = canvas.getContext("2d");
 const noticeEl = document.getElementById("notice");
+const noticeTextEl = document.getElementById("notice-text");
+const noticeDismissEl = document.getElementById("notice-dismiss");
 const undoBtn = document.getElementById("undo-btn");
 const redoBtn = document.getElementById("redo-btn");
 const deleteBtn = document.getElementById("delete-btn");
@@ -454,16 +456,9 @@ function render() {
   if (state.hoverDraw) drawDrawFromPreview();
   if (state.marquee) drawMarquee();
 
-  // Aggregate notice across all paths.
-  if (allPoints().length === 0) state.notice = null;
-  else if (anyError)
-    state.notice = {
-      text: "Couldn't solve a spline. Try moving its points apart.",
-      kind: "warn",
-    };
-  else if (state.activePath)
-    state.notice = { text: "Press Esc to finish this spline.", kind: "hint" };
-  else state.notice = null;
+  // A failed solve is the only hard alert; the top-center banner otherwise
+  // shows a dismissible onboarding tip (both resolved in updateNotice).
+  state.solveError = anyError;
 
   updateStatus();
   updateNotice();
@@ -819,24 +814,25 @@ function refreshCursor() {
 /* ----------------------------- UI --------------------------------- */
 
 function updateStatus() {
-  const total = allPoints().length;
   const sel = state.selection;
-  let text;
+  const statusEl = document.getElementById("status");
+  // The readout earns its place only when it has something actionable to say:
+  // a multi-selection count, or the single focused point (a selection, or the
+  // draw anchor). An idle canvas reports nothing — the box hides rather than
+  // narrating an ambient "N splines · M points" total the user rarely acts on.
+  let text = null;
   if (state.tool === "select" && sel.length > 1) {
     text = `${sel.length} points selected`;
   } else {
-    // The single point to describe: the selection (Select) or the anchor (Draw).
     const focus = state.tool === "select" ? sel[0] : drawAnchor();
     if (focus) {
       const { path, i } = focus;
       const n = state.paths.indexOf(path) + 1;
       text = `spline ${n} · pt ${i + 1}/${path.points.length} · ${TYPE_LABEL[path.points[i].type] ?? path.points[i].type}`;
-    } else {
-      const s = state.paths.length;
-      text = `${s} spline${s === 1 ? "" : "s"} · ${total} point${total === 1 ? "" : "s"}`;
     }
   }
-  document.getElementById("status").textContent = text;
+  statusEl.hidden = text === null;
+  if (text !== null) statusEl.textContent = text;
 
   // In Select with points chosen, the toggle reflects the selection's type — the
   // shared type if they all match, otherwise nothing (a mixed selection is
@@ -879,13 +875,94 @@ function updatePathControls() {
   }
 }
 
+/* ------------------------------- Tips ----------------------------- */
+// A single onboarding hint in the top-center banner: ⌥ (Option) is the pen's
+// hidden modifier — ⌥-click to delete a point, cut the curve, or draw from an
+// endpoint — and nothing else in the UI reveals it. It waits for a real curve
+// to act on, and the scissors/trash cursors teach the specifics once the user
+// holds ⌥. It retires two ways: the × dismisses it immediately and for good, or
+// it auto-retires after being shown in TIP_MAX_SHOWS separate sessions, so a
+// returning user is never nagged. "Reset tips" brings it back. (The list is
+// priority-ordered, leaving room to add more tips later.)
+const TIPS_KEY = "eddy:dismissedTips";
+const TIP_SHOWS_KEY = "eddy:tipShows";
+const TIP_MAX_SHOWS = 2;
+const TIPS = [
+  {
+    id: "option-modifier",
+    text: "Hold ⌥ (Option) to change what the pen does.",
+    when: () => state.tool === "draw" && allPoints().length >= 2,
+  },
+];
+
+function loadJSON(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveJSON(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable — the preference just won't survive a reload */
+  }
+}
+
+const savedDismissed = loadJSON(TIPS_KEY, []);
+const dismissedTips = new Set(
+  Array.isArray(savedDismissed) ? savedDismissed : [],
+);
+const tipShows = loadJSON(TIP_SHOWS_KEY, {}); // { [id]: session-show count }
+
+// Snapshot the used-up tips at load. Judging retirement from this snapshot (not
+// the live count) means bumping a tip's count when it shows never yanks it away
+// mid-session — the bump only takes effect on the next visit.
+const retiredTips = new Set(
+  TIPS.filter((t) => (tipShows[t.id] ?? 0) >= TIP_MAX_SHOWS).map((t) => t.id),
+);
+const countedTips = new Set(); // tips already counted once this session
+
+function persistDismissedTips() {
+  saveJSON(TIPS_KEY, [...dismissedTips]);
+}
+
+// The tip to show now: the first whose context holds that the user hasn't
+// dismissed and that hasn't auto-retired from earlier sessions.
+function activeTip() {
+  return (
+    TIPS.find(
+      (t) => !dismissedTips.has(t.id) && !retiredTips.has(t.id) && t.when(),
+    ) ?? null
+  );
+}
+
+// Count a tip as shown at most once per session; the running total is what
+// eventually auto-retires it.
+function recordTipShown(id) {
+  if (countedTips.has(id)) return;
+  countedTips.add(id);
+  tipShows[id] = (tipShows[id] ?? 0) + 1;
+  saveJSON(TIP_SHOWS_KEY, tipShows);
+}
+
 function updateNotice() {
-  const n = state.notice;
-  noticeEl.hidden = !n;
-  if (!n) return;
-  noticeEl.textContent = n.text;
-  noticeEl.classList.toggle("error", n.kind === "error");
-  noticeEl.classList.toggle("warn", n.kind === "warn");
+  // One banner, clear precedence: a solve alert (hard, not dismissible) wins
+  // over an onboarding tip (dismissible), and most of the time it's neither.
+  const warn = state.solveError;
+  const tip = warn ? null : activeTip();
+  noticeEl.hidden = !(warn || tip);
+  noticeEl.classList.toggle("warn", warn);
+  noticeDismissEl.hidden = !tip;
+  if (noticeEl.hidden) return;
+  noticeTextEl.textContent = warn
+    ? "Couldn't solve a spline. Try moving its points apart."
+    : tip.text;
+  if (tip) {
+    noticeDismissEl.dataset.tipId = tip.id;
+    recordTipShown(tip.id);
+  }
 }
 
 // Re-render when the OS switches between light and dark so the canvas (which
@@ -896,24 +973,66 @@ window
 
 /* ------------------------- Persistence ---------------------------- */
 // Silently auto-save the current drawing to localStorage so it survives a
-// reload. Only the document (state.paths) is stored — the same JSON payload the
-// history system snapshots. View, selection, and tool state are transient.
+// reload. Only the document (state.paths) is stored — the same JSON the history
+// system snapshots, wrapped in a version envelope so a future schema change can
+// migrate an old save instead of discarding it. View, selection, and tool state
+// are transient.
 
 const STORAGE_KEY = "eddy:drawing";
+// A save we can't read (corrupt, from a newer deploy, or unmigratable) is
+// stashed here before startup overwrites the main key, so a bad schema guess
+// never silently destroys a returning user's in-progress work.
+const BACKUP_KEY = "eddy:drawing:backup";
 
-// Persist a JSON snapshot of the paths. Guarded because localStorage can be
-// unavailable (private mode) or throw on quota; a failed save must never
-// break editing.
+// Current document schema version. The persisted payload is a version envelope
+// — { version, paths } — so a future deploy that changes the document shape can
+// migrate a returning user's drawing instead of discarding it. Bump this
+// whenever the shape of `paths` changes, and add the matching MIGRATIONS step.
+const SCHEMA_VERSION = 1;
+
+// Ordered migrations: MIGRATIONS[n] takes a v(n) `paths` value and returns the
+// v(n+1) shape. loadSaved() replays them in order, so a future shape change is
+// a one-function addition here rather than a rewrite of the loader.
+//
+// v0 is the legacy bare-array payload (no envelope) shipped before versioning;
+// the shape was identical to v1, so the step only re-labels it. When the shape
+// next changes, bump SCHEMA_VERSION to 2 and add a `1:` entry that upgrades it.
+const MIGRATIONS = {
+  0: (paths) => paths,
+};
+
+// Persist a JSON snapshot of the paths inside the version envelope. Guarded
+// because localStorage can be unavailable (private mode) or throw on quota; a
+// failed save must never break editing. `snap` is already valid JSON (the same
+// string the history system snapshots), so it's spliced in directly rather than
+// re-parsed on every commit.
 function persist(snap) {
   try {
-    localStorage.setItem(STORAGE_KEY, snap);
+    localStorage.setItem(
+      STORAGE_KEY,
+      `{"version":${SCHEMA_VERSION},"paths":${snap}}`,
+    );
   } catch {
     /* storage unavailable or full — carry on without saving */
   }
 }
 
-// The saved paths, or null if nothing valid is stored. Any parse error or
-// unexpected shape is treated as "no save" rather than crashing startup.
+// Preserve an unreadable payload under the backup key, then report "no save".
+// Best-effort: if the backup write itself fails we still fail safe by returning
+// null rather than clobbering nothing we could keep.
+function backupAndDiscard(raw) {
+  try {
+    localStorage.setItem(BACKUP_KEY, raw);
+  } catch {
+    /* can't back up — nothing more we can do */
+  }
+  return null;
+}
+
+// The saved paths (migrated up to the current schema), or null if nothing
+// usable is stored. Any parse error, unexpected shape, newer-than-known
+// version, or failed migration is treated as "no save" — the offending payload
+// is stashed rather than restored — so startup never crashes or loses work.
 function loadSaved() {
   let raw;
   try {
@@ -922,12 +1041,51 @@ function loadSaved() {
     return null;
   }
   if (!raw) return null;
+
+  let data;
   try {
-    const paths = JSON.parse(raw);
-    return Array.isArray(paths) ? paths : null;
+    data = JSON.parse(raw);
   } catch {
-    return null;
+    return backupAndDiscard(raw);
   }
+
+  // Unwrap the envelope. A legacy save is a bare array with no envelope — treat
+  // it as version 0. Anything else must carry a numeric version and a paths
+  // array; a shape we don't recognise is not something we can safely restore.
+  let version;
+  let paths;
+  if (Array.isArray(data)) {
+    version = 0;
+    paths = data;
+  } else if (
+    data &&
+    typeof data === "object" &&
+    typeof data.version === "number" &&
+    Array.isArray(data.paths)
+  ) {
+    version = data.version;
+    paths = data.paths;
+  } else {
+    return backupAndDiscard(raw);
+  }
+
+  // A save from a newer deploy (version ahead of ours) predates the migrations
+  // that would understand it — don't guess at its shape.
+  if (version > SCHEMA_VERSION) return backupAndDiscard(raw);
+
+  // Replay migrations up to the current schema. A missing step (should never
+  // happen) or one that throws means the data can't be upgraded safely.
+  try {
+    for (let v = version; v < SCHEMA_VERSION; v++) {
+      const migrate = MIGRATIONS[v];
+      if (!migrate) return backupAndDiscard(raw);
+      paths = migrate(paths);
+    }
+  } catch {
+    return backupAndDiscard(raw);
+  }
+
+  return Array.isArray(paths) ? paths : null;
 }
 
 // First-load entry point: restore the auto-saved drawing if there is
@@ -1755,6 +1913,27 @@ document
     zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2),
   );
 zoomLabel.addEventListener("click", resetView);
+
+// The tip banner's × retires that tip for good; "Reset tips" (in the How-to-use
+// panel) brings them all back. Both just re-render the banner from the updated
+// dismissed-set — no full redraw needed, since the drawing itself is unchanged.
+noticeDismissEl.addEventListener("click", () => {
+  const id = noticeDismissEl.dataset.tipId;
+  if (!id) return;
+  dismissedTips.add(id);
+  persistDismissedTips();
+  updateNotice();
+});
+document.getElementById("reset-tips").addEventListener("click", () => {
+  dismissedTips.clear();
+  persistDismissedTips();
+  // Bring auto-retired tips back too: wipe the counts and this session's state.
+  for (const id of Object.keys(tipShows)) delete tipShows[id];
+  retiredTips.clear();
+  countedTips.clear();
+  saveJSON(TIP_SHOWS_KEY, tipShows);
+  updateNotice();
+});
 
 // Build stamp (issue #17). __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
 // in at build time by Vite's `define` (see vite.config.js). Rendered into the

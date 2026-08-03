@@ -359,11 +359,6 @@ footer {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-footer .meta {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
 /* The license notice doubles as the trigger for the attribution modal. Styled
    as a quiet text affordance, not a chip — it sits in the footer margin. */
 footer .lic {
@@ -491,12 +486,45 @@ footer .build:empty {
   display: none;
 }
 
-/* Corner notice / error message over the drawing pane */
-.notice {
+/* Live status readout, docked bottom-left of the canvas (design-tool style):
+   the document summary, or the focused point's spline/index/type. Quiet and
+   non-interactive so it never competes with the drawing or blocks a click. */
+.canvas-status {
   position: absolute;
   left: 16px;
   bottom: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  pointer-events: none;
+  user-select: none;
+  /* Stop short of the bottom-center tool switcher: half the canvas minus the
+     switcher's half-width and a gap. On roomy canvases the full readout fits;
+     on narrow ones the trailing type ellipsizes while the index stays visible. */
+  max-width: calc(50% - 82px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.canvas-status[hidden] {
+  display: none;
+}
+
+/* Contextual banner over the drawing pane — a dismissible onboarding tip or a
+   solve warning. Docked top-center (between the top-corner toolbars) so it reads
+   as an instruction/alert, clear of the persistent bottom-left status readout. */
+.notice {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
   max-width: 280px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.4;
@@ -508,6 +536,35 @@ footer .build:empty {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
 .notice[hidden] {
+  display: none;
+}
+#notice-text {
+  text-align: center;
+}
+/* Only the × is interactive; the banner itself stays click-through so it never
+   swallows a canvas click. */
+.notice-dismiss {
+  pointer-events: auto;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.notice-dismiss:hover {
+  background: var(--btn-hover);
+  color: var(--text);
+}
+.notice-dismiss[hidden] {
   display: none;
 }
 .notice.error {
@@ -650,4 +707,20 @@ footer .build:empty {
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--muted);
+}
+
+/* Understated link in the How-to-use panel — brings dismissed tips back. */
+.reset-tips {
+  margin-top: 10px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 11px;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.reset-tips:hover {
+  background: none;
+  color: var(--text);
 }
