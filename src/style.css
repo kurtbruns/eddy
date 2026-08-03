@@ -83,6 +83,19 @@ body {
   overflow-y: auto;
 }
 
+/* Wordmark: swirl glyph + name. The mark uses currentColor, so it tracks the
+   heading color in both themes. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  color: var(--text);
+}
 #sidebar h1 {
   font-size: 18px;
   margin: 0;
