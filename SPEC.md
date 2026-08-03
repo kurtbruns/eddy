@@ -39,8 +39,9 @@ would have to mean both "edit it" and "resume drawing").
 - **Pen** — creates and extends paths. Selects nothing for editing.
 - **Select** — chooses, moves, retypes, and deletes existing points. Never draws.
 
-**Switching:** press **P** (Pen) or **V** (Select), or click the tool in the bottom-center
-toolbar (which highlights the active tool).
+**Switching:** press **P** (Pen) or **A** (Select), or click the tool in the bottom-center
+toolbar (which highlights the active tool). (A matches the "direct selection / edit anchor
+points" tool in Illustrator, Photoshop, and Affinity, which is what this Select tool is.)
 
 - **Default tool is Pen** on a blank document. If a saved drawing is restored on load, open
   in **Select** (a returning user is editing existing work, not starting a stroke).
@@ -133,7 +134,7 @@ toolbar (which highlights the active tool).
 
 | Key(s)              | Action                                             |
 |---------------------|----------------------------------------------------|
-| P / V               | Pen tool / Select tool                             |
+| P / A               | Pen tool / Select tool                             |
 | 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Pen, retype in Select) |
 | ⌘/Ctrl + A          | Select all points (switches to Select)             |
 | ⌫ / Delete          | Delete the selection (Select)                      |

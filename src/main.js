@@ -1129,7 +1129,8 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key === "p" || e.key === "P") {
     if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
     setTool("pen");
-  } else if (e.key === "v" || e.key === "V") {
+  } else if (e.key === "a" || e.key === "A") {
+    // Plain A picks the Select tool (⌘/Ctrl+A — select all — is handled above).
     if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
     setTool("select");
   } else if (e.key === " ") {
