@@ -2,7 +2,7 @@
 
 The minimum set of instructions needed to build a drawing app that behaves like this one:
 an interactive editor for **Spiro** splines (curvature-continuous curves) over a pannable,
-zoomable canvas, with two explicit tools — a **Pen** for drawing and a **Select** for editing.
+zoomable canvas, with two explicit tools — a **Draw** tool and a **Select** tool.
 
 This document describes *behavior*, not implementation. Coordinates are in a **world** space
 mapped to the screen by a view transform `{ x, y, scale }`.
@@ -14,7 +14,7 @@ mapped to the screen by a view transform `{ x, y, scale }`.
 - The document is an ordered list of **paths**. A path is `{ points: [...], closed: bool }`.
 - A **point** is `{ x, y, type }` in world coordinates. `type` is one of the three point types.
 - A path with `closed: true` is a loop (its last point connects back to its first).
-- At most one path is the **active path** — the one the Pen is currently extending.
+- At most one path is the **active path** — the one the Draw tool is currently extending.
 - Each path is solved independently into rendered curve geometry. Two or fewer points draw
   as a straight segment; three or more solve as a Spiro curve.
 
@@ -36,23 +36,23 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 gesture means. This removes the ambiguity of a modeless editor (where clicking an endpoint
 would have to mean both "edit it" and "resume drawing").
 
-- **Pen** — creates and extends paths. Selects nothing for editing.
+- **Draw** — creates and extends paths. Selects nothing for editing.
 - **Select** — chooses, moves, retypes, and deletes existing points. Never draws.
 
-**Switching:** press **P** or **S** (Pen) or **A** (Select), or click the tool in the
-bottom-center toolbar (which highlights the active tool). (A matches the "direct selection /
-edit anchor points" tool in Illustrator, Photoshop, and Affinity, which is what this Select
-tool is; S — for *spline* — sits next to A for left-handed toggling while drawing right-handed.)
+**Switching:** press **D** (Draw) or **A** (Select), or click the tool in the bottom-center
+toolbar (which highlights the active tool). D and A sit under adjacent left-hand fingers, for
+fast toggling while drawing right-handed. (A also matches the "direct selection / edit anchor
+points" tool in Illustrator, Photoshop, and Affinity, which is what this Select tool is.)
 
-- **Default tool is Pen** on a blank document. If a saved drawing is restored on load, open
+- **Default tool is Draw** on a blank document. If a saved drawing is restored on load, open
   in **Select** (a returning user is editing existing work, not starting a stroke).
-- **Pen → Select:** the active stroke is finished (no active path); the current selection is
+- **Draw → Select:** the active stroke is finished (no active path); the current selection is
   kept, so the point just drawn can be immediately retyped or moved.
-- **Select → Pen:** the selection is cleared. The next empty-canvas click starts a fresh path;
+- **Select → Draw:** the selection is cleared. The next empty-canvas click starts a fresh path;
   to continue an existing path, click one of its endpoints.
 - Switching tools never creates an undo entry.
 
-## 4. Pen-mode gestures
+## 4. Draw-mode gestures
 
 - **Empty canvas → add a point.** Extends the active path at its current draw end, or starts
   a new path if there is none (or the active one is closed). The new point takes the brush type.
@@ -98,12 +98,12 @@ tool is; S — for *spline* — sits next to A for left-handed toggling while dr
 
 ## 7. Editing operations (topology)
 
-- **Insert** — add a point on a curve between two existing points (Pen).
+- **Insert** — add a point on a curve between two existing points (Draw).
 - **Cut** — remove one edge: opens a closed loop into an open path, or splits an open path into
-  two open paths (Pen, ⌥).
-- **Join** — merge two open paths end-to-end into one (Pen, during drawing).
-- **Close** — connect an open path's ends into a loop (Pen).
-- **Retype** — change selected points' types (Select) or the brush (Pen / empty Select).
+  two open paths (Draw, ⌥).
+- **Join** — merge two open paths end-to-end into one (Draw, during drawing).
+- **Close** — connect an open path's ends into a loop (Draw).
+- **Retype** — change selected points' types (Select) or the brush (Draw / empty Select).
 - **Move** — reposition the selection (Select).
 - **Delete** — remove selected points; empty paths disappear (Select).
 
@@ -124,9 +124,9 @@ tool is; S — for *spline* — sits next to A for left-handed toggling while dr
 
 ## 10. Visual feedback
 
-- **Cursors** are tool-specific: Pen shows a pen (draw), a grab over a point, an insert "+" over
+- **Cursors** are tool-specific: Draw shows a pen (draw), a grab over a point, an insert "+" over
   a curve, scissors with ⌥; Select shows an arrow, a grab over a point. Pan shows a grabbing hand.
-- **Continuation arrow** at the active draw end (Pen). **Connect/close/switch markers** preview a
+- **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a
   pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove.
 - **Marquee** draws a dashed rubber-band rectangle. **Selected points** are enlarged/outlined.
 - Optional **control polygon** overlay (toggle); it is force-shown for any path that fails to solve.
@@ -137,15 +137,15 @@ tool is; S — for *spline* — sits next to A for left-handed toggling while dr
 
 | Key(s)              | Action                                             |
 |---------------------|----------------------------------------------------|
-| P or S / A          | Pen tool / Select tool                             |
-| 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Pen, retype in Select) |
+| D / A               | Draw tool / Select tool                             |
+| 1 / 2 / 3           | Corner / Smooth / Flowing (brush in Draw, retype in Select) |
 | ⌘/Ctrl + A          | Select all points (switches to Select)             |
 | ⌫ / Delete          | Delete the selection (Select)                      |
-| Esc                 | Pen: finish the stroke · Select: clear selection   |
+| Esc                 | Draw: finish the stroke · Select: clear selection   |
 | ⌘/Ctrl + Z          | Undo                                               |
 | ⌘/Ctrl + ⇧Z / Y     | Redo                                               |
 | Space (hold) + drag | Pan                                                |
-| ⌥ (hold)            | Pen: cut over a curve; flip close ⇄ switch on the opposite endpoint |
+| ⌥ (hold)            | Draw: cut over a curve; flip close ⇄ switch on the opposite endpoint |
 
 ## 12. Export
 
