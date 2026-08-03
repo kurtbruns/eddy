@@ -1,0 +1,304 @@
+/* --------------------------- Commands ----------------------------- */
+// The document-mutating vocabulary — tool switches, draw actions (connect,
+// close, cut, retype, delete), and SVG export. Each renders and, when it
+// changes the document, commits a history entry.
+
+import { commit } from "./history";
+import { refreshCursor, render } from "./render";
+import { pointBounds, solvePath } from "./solve";
+import { altDeletable, clearSelection, endpointRole, state, ui } from "./state";
+import type {
+  Bounds,
+  DrawEnd,
+  Path,
+  PointRef,
+  PointType,
+  Strand,
+} from "./types";
+
+/* ------------------------------ Tools ----------------------------- */
+// Two explicit tools remove the modeless ambiguity: the Pen draws (empty clicks
+// extend paths, endpoints resume/join/close, 1-3 set the brush) and Select edits
+// (clicks select, drag moves, marquee rubber-bands, 1-3 retype). What a gesture
+// means is decided by the active tool, not inferred from what's under the cursor.
+
+export function setTool(tool: string) {
+  if (tool !== "draw" && tool !== "select") return;
+  if (tool === state.tool) return;
+  if (tool === "select") {
+    // Open Select with a clean slate. A selection is a deliberate pick, so
+    // entering Select shouldn't fabricate one from where the pen happened to be.
+    state.tool = "select";
+    clearSelection();
+    state.activePath = null;
+    state.drawEnd = "end";
+  } else {
+    // A selected open-path endpoint *is* a deliberate pick, so start drawing from
+    // it; anything else (interior, closed, or multi) starts fresh.
+    const sel = state.selection.length === 1 ? state.selection[0] : null;
+    const endpoint =
+      sel &&
+      !sel.path.closed &&
+      (sel.i === 0 || sel.i === sel.path.points.length - 1);
+    state.tool = "draw";
+    clearSelection(); // Draw highlights the anchor, not a selection
+    state.activePath = endpoint ? sel.path : null;
+    state.drawEnd =
+      endpoint && sel.i === 0 && sel.path.points.length > 1 ? "start" : "end";
+  }
+  state.dragging = null;
+  state.marquee = null;
+  ui.isMarquee = false;
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  state.hoverCut = null;
+  refreshCursor();
+  render();
+}
+
+// The Draw action for a clean click (no drag) on a point `hit`: join/close/switch
+// while anchored, otherwise resume drawing from an open endpoint. Interior points
+// are a no-op.
+export function drawClickAction(hit: PointRef) {
+  const role = endpointRole(hit);
+  if (role) {
+    if (role.kind === "close") closeActive();
+    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
+    else if (role.kind === "drawFrom")
+      drawFromEndpoint(hit); // ⌥: draw from it, don't join
+    else connectTo(hit);
+    return;
+  }
+  // ⌥-click deletes an interior point or the point you're drawing from (the
+  // anchor); the curve re-solves and heals the gap. Connect-context endpoints
+  // are handled by endpointRole above, so ⌥ keeps its meaning there.
+  if (ui.altHeld && altDeletable(hit)) {
+    deletePointAt(hit.path, hit.i);
+    return;
+  }
+  if (
+    !hit.path.closed &&
+    (hit.i === 0 || hit.i === hit.path.points.length - 1)
+  ) {
+    drawFromEndpoint(hit);
+  }
+}
+
+// Remove one point (⌥-click in Draw). The remaining points re-solve, so the
+// curve heals through the gap; a path emptied of points is dropped.
+export function deletePointAt(path: Path, i: number) {
+  path.points.splice(i, 1);
+  if (path.points.length === 0) {
+    state.paths.splice(state.paths.indexOf(path), 1);
+    if (state.activePath === path) {
+      state.activePath = null;
+      state.drawEnd = "end";
+    }
+  }
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Make `hit` (an open endpoint) the active anchor and draw from it.
+export function drawFromEndpoint(hit: PointRef) {
+  state.activePath = hit.path;
+  state.drawEnd = hit.i === 0 && hit.path.points.length > 1 ? "start" : "end";
+  render();
+}
+
+// Stop appending to the active spline (next empty click starts a new one) and
+// clear the selection — Escape returns to a clean "nothing in progress" state.
+export function stopDrawing() {
+  if (!state.activePath && state.selection.length === 0) return;
+  state.activePath = null;
+  state.drawEnd = "end";
+  clearSelection();
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  state.hoverCut = null;
+  refreshCursor();
+  render();
+}
+
+// Merge the clicked spline into the active one at the drawing end. The other
+// spline's points are oriented so its clicked endpoint meets our anchor, then
+// spliced on; its far endpoint becomes the merged spline's new drawing end.
+export function connectTo(hit: PointRef) {
+  const active = state.activePath;
+  if (!active) return;
+  const other = hit.path;
+  const clickedHead = hit.i === 0;
+  if (state.drawEnd === "end") {
+    // Append after our tail; clicked endpoint must come first.
+    const seq = clickedHead
+      ? other.points.slice()
+      : other.points.slice().reverse();
+    active.points = active.points.concat(seq);
+  } else {
+    // Prepend before our head; clicked endpoint must come last.
+    const seq = clickedHead
+      ? other.points.slice().reverse()
+      : other.points.slice();
+    active.points = seq.concat(active.points);
+  }
+  state.paths.splice(state.paths.indexOf(other), 1);
+  state.hoverConnect = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Close the active spline into a loop by clicking its own start point.
+export function closeActive() {
+  if (!state.activePath) return;
+  state.activePath.closed = true;
+  state.activePath = null; // a loop has no free end to extend
+  state.drawEnd = "end";
+  clearSelection();
+  state.hoverConnect = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Cut the curve at the segment leaving control point `seg` (the edge between
+// points[seg] and points[seg+1], wrapping on a closed loop). Removing one edge
+// from a closed loop (a cycle) leaves a single open path; removing an interior
+// edge from an open path (a chain) splits it into two. Same operation, and the
+// path's topology decides the outcome.
+export function cutAt(path: Path, seg: number) {
+  const pts = path.points;
+  const n = pts.length;
+  if (path.closed) {
+    if (n < 3) return; // not a real loop; nothing to open
+    // Rotate so the point after the cut becomes the new start, then drop closure.
+    // Cutting the wrap edge (seg === n-1) rotates by 0 — just opens in place.
+    const cut = (seg + 1) % n;
+    path.points = pts.slice(cut).concat(pts.slice(0, cut));
+    path.closed = false;
+    // Reopened — make it the active spline so drawing can continue from the tail.
+    state.activePath = path;
+    state.drawEnd = "end";
+  } else {
+    // Split into two open paths at the edge; both halves keep at least one point.
+    const a = { points: pts.slice(0, seg + 1), closed: false };
+    const b = { points: pts.slice(seg + 1), closed: false };
+    state.paths.splice(state.paths.indexOf(path), 1, a, b);
+    state.activePath = null; // a plain cut — not extending either half
+    clearSelection();
+  }
+  state.dragging = null;
+  state.hoverConnect = null;
+  state.hoverCut = null;
+  refreshCursor();
+  render();
+  commit();
+}
+
+// Switch which end of the active spline new points extend from (the anchor
+// highlight + arrow follow drawEnd, so join/close become available from that end).
+export function setDrawEnd(end: DrawEnd) {
+  const a = state.activePath;
+  if (!a || a.closed || a.points.length < 2) return;
+  state.drawEnd = end;
+  state.hoverConnect = null;
+  refreshCursor();
+  render();
+}
+
+export function setType(type: PointType) {
+  // The tool decides the role: with the Select tool and points chosen, retype
+  // every selected point (leaving the brush alone); otherwise set the Pen brush
+  // for new points without rewriting anything already placed.
+  if (state.tool === "select" && state.selection.length) {
+    for (const s of state.selection) s.path.points[s.i].type = type;
+    render();
+    commit();
+  } else {
+    state.activeType = type;
+    render(); // brush change; nothing to undo
+  }
+}
+
+export function deleteSelected() {
+  if (state.selection.length === 0) return;
+  // Group the selected indices by path and splice each path high-to-low so
+  // earlier removals don't shift the indices still to be removed.
+  const byPath = new Map<Path, number[]>();
+  for (const s of state.selection) {
+    const idxs = byPath.get(s.path) ?? [];
+    if (idxs.length === 0) byPath.set(s.path, idxs);
+    idxs.push(s.i);
+  }
+  for (const [path, idxs] of byPath) {
+    idxs.sort((a, b) => b - a);
+    for (const i of idxs) path.points.splice(i, 1);
+    if (path.points.length === 0) {
+      state.paths.splice(state.paths.indexOf(path), 1);
+      if (state.activePath === path) state.activePath = null;
+    }
+  }
+  clearSelection();
+  render();
+  commit();
+}
+
+/* ----------------------------- Export ----------------------------- */
+
+const fmt = (n: number): number => Math.round(n * 100) / 100;
+
+function strandBounds(strands: Strand[]): Bounds {
+  const pts: { x: number; y: number }[] = [];
+  for (const s of strands) {
+    pts.push(s.start, s.end);
+    if ("c1" in s) pts.push(s.c1);
+    if ("c2" in s) pts.push(s.c2);
+  }
+  return pointBounds(pts);
+}
+
+function toSvgSubpath(strands: Strand[], closed: boolean): string {
+  let d = `M ${fmt(strands[0].start.x)} ${fmt(strands[0].start.y)}`;
+  for (const s of strands) {
+    if (s.order === 3) {
+      d += ` C ${fmt(s.c1.x)} ${fmt(s.c1.y)}, ${fmt(s.c2.x)} ${fmt(s.c2.y)}, ${fmt(s.end.x)} ${fmt(s.end.y)}`;
+    } else if (s.order === 2) {
+      d += ` Q ${fmt(s.c1.x)} ${fmt(s.c1.y)}, ${fmt(s.end.x)} ${fmt(s.end.y)}`;
+    } else {
+      d += ` L ${fmt(s.end.x)} ${fmt(s.end.y)}`;
+    }
+  }
+  return closed ? `${d} Z` : d;
+}
+
+export function exportSvg() {
+  const subpaths: string[] = [];
+  const all: Strand[] = [];
+  for (const path of state.paths) {
+    const { strands } = solvePath(path.points, path.closed);
+    if (!strands.length) continue;
+    subpaths.push(toSvgSubpath(strands, path.closed));
+    all.push(...strands);
+  }
+  if (!all.length) return;
+
+  // Export tight to the content, independent of the current pan/zoom.
+  const pad = 8;
+  const b = strandBounds(all);
+  const w = fmt(b.maxx - b.minx + pad * 2);
+  const h = fmt(b.maxy - b.miny + pad * 2);
+  const vb = `${fmt(b.minx - pad)} ${fmt(b.miny - pad)} ${w} ${h}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}">
+  <path d="${subpaths.join(" ")}" fill="none" stroke="black" stroke-width="2"/>
+</svg>
+`;
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "spline.svg";
+  a.click();
+  URL.revokeObjectURL(url);
+}
