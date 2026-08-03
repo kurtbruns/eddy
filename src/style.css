@@ -51,9 +51,12 @@
   }
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html, body {
+html,
+body {
   margin: 0;
   height: 100%;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -62,7 +65,10 @@ html, body {
   overflow: hidden;
 }
 
-#app { display: flex; height: 100vh; }
+#app {
+  display: flex;
+  height: 100vh;
+}
 
 /* Sidebar */
 #sidebar {
@@ -77,9 +83,19 @@ html, body {
   overflow-y: auto;
 }
 
-#sidebar h1 { font-size: 18px; margin: 0; letter-spacing: -0.2px; }
-#sidebar .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-#sidebar .sub code { color: var(--accent); }
+#sidebar h1 {
+  font-size: 18px;
+  margin: 0;
+  letter-spacing: -0.2px;
+}
+#sidebar .sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#sidebar .sub code {
+  color: var(--accent);
+}
 #sidebar h2 {
   font-size: 11px;
   text-transform: uppercase;
@@ -87,9 +103,19 @@ html, body {
   color: var(--muted);
   margin: 0 0 8px;
 }
-section { border-top: 1px solid var(--line); padding-top: 14px; }
-section:first-of-type { border-top: none; padding-top: 0; }
-.hint { font-size: 11px; color: var(--muted); margin: -4px 0 8px; }
+section {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+section:first-of-type {
+  border-top: none;
+  padding-top: 0;
+}
+.hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin: -4px 0 8px;
+}
 
 button {
   font: inherit;
@@ -100,22 +126,53 @@ button {
   border-radius: 7px;
   padding: 8px 10px;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
 }
-button:hover { background: var(--btn-hover); }
-button.primary { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
-button.primary:hover { background: var(--accent); }
-button.active { border-color: var(--accent); background: var(--btn-active-bg); color: var(--btn-active-fg); }
-button:disabled { opacity: 0.4; cursor: default; }
-button:disabled:hover { background: var(--panel-2); }
+button:hover {
+  background: var(--btn-hover);
+}
+button.primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+button.primary:hover {
+  background: var(--accent);
+}
+button.active {
+  border-color: var(--accent);
+  background: var(--btn-active-bg);
+  color: var(--btn-active-fg);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button:disabled:hover {
+  background: var(--panel-2);
+}
 
-.btn-row { display: flex; gap: 6px; }
-.btn-row button { flex: 1; }
-.btn-col { display: flex; flex-direction: column; gap: 8px; }
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+.btn-row button {
+  flex: 1;
+}
+.btn-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
 /* Point-type segmented control: three exclusive cells, each stacking a
    through-the-dot glyph, a short name, and a neutral keystroke chip. */
-.type-seg { display: flex; gap: 6px; }
+.type-seg {
+  display: flex;
+  gap: 6px;
+}
 .type-seg button {
   flex: 1;
   min-width: 0;
@@ -128,9 +185,14 @@ button:disabled:hover { background: var(--panel-2); }
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--muted);
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
 }
-.type-seg button:not(.active):hover { background: var(--btn-hover); }
+.type-seg button:not(.active):hover {
+  background: var(--btn-hover);
+}
 /* The selected cell gets a single, consistent accent tint + outline (the knot's
    own colour still shows in its glyph). */
 .type-seg button.active {
@@ -148,18 +210,38 @@ button:disabled:hover { background: var(--panel-2); }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.type-glyph path { stroke: currentColor; }
-.type-glyph .type-knot { fill: currentColor; stroke: none; }
-.type-seg button[data-type="corner"] .type-glyph { color: var(--corner); }
-.type-seg button[data-type="g2"] .type-glyph { color: var(--g2); }
-.type-seg button[data-type="g4"] .type-glyph { color: var(--g4); }
+.type-glyph path {
+  stroke: currentColor;
+}
+.type-glyph .type-knot {
+  fill: currentColor;
+  stroke: none;
+}
+.type-seg button[data-type="corner"] .type-glyph {
+  color: var(--corner);
+}
+.type-seg button[data-type="g2"] .type-glyph {
+  color: var(--g2);
+}
+.type-seg button[data-type="g4"] .type-glyph {
+  color: var(--g4);
+}
 
-.type-name { font-size: 12px; }
+.type-name {
+  font-size: 12px;
+}
 
 /* Tool-switcher icons: solid glyphs (like the other canvas-toolbar icons),
    tinted by the button's text colour so they brighten when the tool is active. */
-.tool-glyph { width: 19px; height: 19px; pointer-events: none; display: block; }
-.tool-glyph path { fill: currentColor; }
+.tool-glyph {
+  width: 19px;
+  height: 19px;
+  pointer-events: none;
+  display: block;
+}
+.tool-glyph path {
+  fill: currentColor;
+}
 
 /* Neutral keystroke chip — deliberately not tinted the knot colour, so it reads
    as "a key you can press", distinct from the type's own colour. Its own
@@ -179,17 +261,54 @@ button:disabled:hover { background: var(--panel-2); }
 
 /* Reserve two lines so swapping between descriptions of different length
    doesn't shift the controls below. */
-.type-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 10px 0 0; min-height: 33px; }
+.type-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 10px 0 0;
+  min-height: 33px;
+}
 
-.check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; cursor: pointer; }
-.check input { accent-color: var(--accent); }
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--accent);
+}
 
-.field { margin-top: 12px; }
-.field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.field {
+  margin-top: 12px;
+}
+.field-label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
 
-.help ul { margin: 8px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
-.help b { color: var(--text); font-weight: 600; }
-.help-head { list-style: none; margin: 8px 0 2px -16px; text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
+.help ul {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.help b {
+  color: var(--text);
+  font-weight: 600;
+}
+.help-head {
+  list-style: none;
+  margin: 8px 0 2px -16px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 10px;
+}
 
 /* Collapsible "How to use" — summary reads like a section heading, with a
    chevron that rotates open. */
@@ -204,8 +323,12 @@ button:disabled:hover { background: var(--panel-2); }
   letter-spacing: 0.6px;
   color: var(--muted);
 }
-.help-details summary::-webkit-details-marker { display: none; }
-.help-details summary:hover { color: var(--text); }
+.help-details summary::-webkit-details-marker {
+  display: none;
+}
+.help-details summary:hover {
+  color: var(--text);
+}
 .help-details summary::after {
   content: "";
   width: 7px;
@@ -215,7 +338,9 @@ button:disabled:hover { background: var(--panel-2); }
   transform: rotate(-45deg);
   transition: transform 0.15s;
 }
-.help-details[open] summary::after { transform: rotate(45deg); }
+.help-details[open] summary::after {
+  transform: rotate(45deg);
+}
 
 footer {
   margin-top: auto;
@@ -226,11 +351,23 @@ footer {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-footer .lic { font-variant: small-caps; }
+footer .lic {
+  font-variant: small-caps;
+}
 
 /* Canvas */
-#canvas-wrap { flex: 1; position: relative; overflow: hidden; }
-#canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+#canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
 
 /* Floating canvas toolbars (edit top-left, zoom top-right) */
 .canvas-toolbar {
@@ -245,11 +382,22 @@ footer .lic { font-variant: small-caps; }
   border-radius: 9px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
-#edit-controls { left: 16px; }
-#view-controls { right: 16px; }
+#edit-controls {
+  left: 16px;
+}
+#view-controls {
+  right: 16px;
+}
 /* Tool switcher docked bottom-center (override the base top:16px). */
-#tool-controls { top: auto; bottom: 16px; left: 50%; transform: translateX(-50%); }
-#tool-seg button { padding: 6px 12px; }
+#tool-controls {
+  top: auto;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#tool-seg button {
+  padding: 6px 12px;
+}
 .canvas-toolbar button {
   display: flex;
   align-items: center;
@@ -261,13 +409,28 @@ footer .lic { font-variant: small-caps; }
   border-color: transparent;
   background: transparent;
 }
-.canvas-toolbar button:hover { background: var(--btn-hover); }
-.canvas-toolbar button:disabled:hover { background: transparent; }
+.canvas-toolbar button:hover {
+  background: var(--btn-hover);
+}
+.canvas-toolbar button:disabled:hover {
+  background: transparent;
+}
 /* The button's display:flex would otherwise beat the [hidden] attribute's
    default display:none, so a hidden toolbar button would still show. */
-.canvas-toolbar button[hidden] { display: none; }
-.tb-divider { width: 1px; align-self: stretch; margin: 2px; background: var(--line); }
-#zoom-reset { min-width: 52px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.canvas-toolbar button[hidden] {
+  display: none;
+}
+.tb-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px;
+  background: var(--line);
+}
+#zoom-reset {
+  min-width: 52px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Empty-state prompt, centred on the drawing pane */
 .empty-hint {
@@ -280,7 +443,9 @@ footer .lic { font-variant: small-caps; }
   pointer-events: none;
   user-select: none;
 }
-.empty-hint[hidden] { display: none; }
+.empty-hint[hidden] {
+  display: none;
+}
 
 /* Corner notice / error message over the drawing pane */
 .notice {
@@ -298,7 +463,9 @@ footer .lic { font-variant: small-caps; }
   pointer-events: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
-.notice[hidden] { display: none; }
+.notice[hidden] {
+  display: none;
+}
 .notice.error {
   color: #fff;
   background: var(--error);
