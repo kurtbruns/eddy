@@ -97,6 +97,21 @@ On every edit, each path is solved independently by spiro
 `<canvas>` and can be exported as an SVG path. The document (only) is auto-saved
 to local storage and restored on load.
 
+## Deploy
+
+Eddy runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/)
+as static assets — no server-side code — live at
+**[eddy.kurtbruns.workers.dev](https://eddy.kurtbruns.workers.dev)**. The Vite
+build output (`./dist`) is served directly; see [`wrangler.jsonc`](wrangler.jsonc).
+
+```bash
+npm run deploy   # vite build && wrangler deploy
+```
+
+The first deploy prompts a Cloudflare login and publishes to the free
+`*.workers.dev` subdomain. To preview the built site through the exact
+Cloudflare asset-serving path locally, run `npm run cf:dev`.
+
 ## License
 
 This project is licensed under the **MIT License** (see [LICENSE](LICENSE)). It
