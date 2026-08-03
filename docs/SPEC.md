@@ -131,7 +131,9 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
   restored on load. View, selection, active path, brush, and tool are **not** persisted.
 - **Undo/redo** (⌘Z / ⌘⇧Z / ⌘Y, and toolbar buttons) snapshot the document. One history entry
   per discrete gesture (a point add, a move, a retype, a cut, a delete, etc.). Brush changes and
-  pure selection changes do not create history entries.
+  pure selection changes do not create history entries. Each entry also records the draw anchor
+  (which path and end you were extending) so undo/redo return you to drawing the same spline —
+  even across a structural change like a join that reorders paths.
 
 ## 10. Visual feedback
 
