@@ -65,6 +65,30 @@ function npmView(name) {
   return Array.isArray(parsed) ? parsed[parsed.length - 1] : parsed;
 }
 
+// Turn whatever the caller passed — exact version, dist-tag, or semver range —
+// into one concrete version string, so `vite@7` or `vite@^6` works, not just
+// `vite@6.4.3`. The "walk the majors" workflow feeds ranges, so this matters.
+function resolveVersion(name, wanted, meta) {
+  if (!wanted) return meta["dist-tags"]?.latest ?? null;
+  if (meta.time?.[wanted]) return wanted; // already an exact version
+  if (meta["dist-tags"]?.[wanted]) return meta["dist-tags"][wanted]; // e.g. latest, next
+  // A range/other → let npm pick the max satisfying version.
+  try {
+    const raw = execFileSync(
+      "npm",
+      ["view", `${name}@${wanted}`, "version", "--json"],
+      {
+        encoding: "utf8",
+      },
+    ).trim();
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed[parsed.length - 1] : parsed;
+  } catch {
+    return null;
+  }
+}
+
 function main() {
   const { specs, cooldown } = parseArgs(process.argv.slice(2));
   if (specs.length === 0) {
@@ -80,8 +104,8 @@ function main() {
   for (const spec of specs) {
     const [name, wanted] = splitSpec(spec);
     const meta = npmView(name);
-    const version = wanted || meta["dist-tags"]?.latest;
-    const published = meta.time?.[version];
+    const version = resolveVersion(name, wanted, meta);
+    const published = version ? meta.time?.[version] : undefined;
 
     if (!published) {
       rows.push({

@@ -1,6 +1,6 @@
 ---
 name: upgrade-dependencies
-description: Upgrade this repo's npm build/dev tooling or clear a security advisory, reading the release notes and advisory and vetting exactly what would land — publish age against a cooldown, provenance, install scripts — before anything is applied, then verifying the Biome check and Vite build stay green. Use when the user asks to upgrade or bump packages, run npm audit, fix vulnerabilities or advisories, or update the lockfile.
+description: Upgrade this repo's npm build/dev tooling or clear a security advisory, reading the release notes and advisory, choosing the minimum version that clears an advisory rather than audit's latest suggestion, and vetting exactly what would land — publish age against a cooldown, provenance, install scripts — before anything is applied, then verifying the Biome check and Vite build stay green. Use when the user asks to upgrade or bump packages, run npm audit, fix vulnerabilities or advisories, or update the lockfile.
 allowed-tools: Read, Edit, Grep, Glob, WebFetch, Bash(npm:*), Bash(npx:*), Bash(node:*), Bash(git diff:*), Bash(git status:*), Bash(git log:*), Bash(git ls-files:*)
 ---
 
@@ -64,20 +64,31 @@ npm audit fix --dry-run        # advisory pass: shows what it would (or wouldn't
 npm update --dry-run           # in-range moves
 ```
 
-Then, for each version that would actually move:
+Then work out the **target** and vet it:
 
-- **Advisories:** open the GHSA URL from `npm audit` (WebFetch the `https://github.com/advisories/GHSA-…` link). Note what the vulnerability is, whether this repo is even exposed — place the vulnerable package with the *reachability* test above (bundled into `./dist` vs build/dev-only) — and what version clears it.
+- **Pick the minimum version that clears the advisory — not audit's suggestion.** `npm audit`'s "Will install X" line always names the *latest* release, which is frequently a breaking major *and* only days old — rarely the version a careful human would land. Walk the versions between what's installed and the fix, and find the *smallest* hop whose resolved tree moves the vulnerable package out of the advisory's range. Confirm it with the dry-run rather than trusting a version number:
+
+  ```bash
+  npm i <pkg>@<candidate> --dry-run | grep -i <vulnerable-transitive>
+  # e.g. does vite@6.4.3 move esbuild past 0.24.2?  →  "change esbuild 0.21.5 => 0.25.12"  ✓
+  ```
+
+  The minimum hop is your real target; carry *that* version into every check below, not audit's. If the smallest version that clears it is still a breaking major, it's a *project* (see below) — but pick the smallest, oldest such version, because a mature release dodges the cooldown risk the newest one carries. (Snapshot, Aug 2026: audit suggested `vite@8.2.0` — a 5→8 jump, 4 days old — for the esbuild advisory, but `vite@6.4.3` — one major, ~2 months old — already pulled a fixed `esbuild@0.25.x`. Confirm against the tree in front of you.)
+- **Advisories:** open the GHSA URL from `npm audit` (WebFetch the `https://github.com/advisories/GHSA-…` link). Note what the vulnerability is and whether this repo is even exposed — place the vulnerable package with the *reachability* test above (bundled into `./dist` vs build/dev-only).
 - **Release notes:** for a version move, read the CHANGELOG or GitHub releases between current and target (`npm view <pkg> repository.url` to find the repo). Pull out breaking changes and anything touching build output or config.
-- **Publish age — the cooldown check.** A version published *days* ago is the highest-risk window for a supply-chain compromise: the malicious release is live but no advisory exists yet, so `npm audit` is silent. Feed every version from the dry-run to the bundled script — it prints each one's age and flags anything inside the window (exits non-zero if so, so you can't miss it):
+- **Publish age — the cooldown check, on the target you picked.** A version published *days* ago is the highest-risk window for a supply-chain compromise: the malicious release is live but no advisory exists yet, so `npm audit` is silent. Feed your chosen target(s) *and* every transitive that moves with them to the bundled script — it flags anything inside the window and exits non-zero so you can't miss it:
 
   ```bash
   node .claude/skills/upgrade-dependencies/scripts/publish-age.mjs <pkg@ver> [<pkg@ver> ...]
-  # --cooldown <days> overrides the 14-day default
+  # accepts an exact version, or a range/tag (vite@7, vite@latest); --cooldown <days> overrides the 14-day default
   ```
 
-  **Default cooldown: 14 days.** A flagged version is a flag, not a veto — weigh its age against how severe and how *reachable* the advisory it fixes actually is:
-  - Young version + dev-only / unreachable advisory (the usual case here) → **the right move is to wait.** Don't take a fresh release to silence an advisory that can't touch production. Tell the user the date the version clears cooldown and stop — re-running the skill after that date is the whole plan (see step 5).
-  - Young version + a severe advisory that genuinely reaches `spiro`/the browser → waiting has a real cost; surface both the compromise-window risk and the advisory risk and let the user decide with eyes open.
+  **Default cooldown: 14 days.** The trap to avoid: the cooldown will fire on whatever version you feed it, so if you only ever feed it audit's freshest suggestion, it will keep saying "wait" — and "wait" *sounds* like diligence while actually hiding that you never looked for an older fix. So order it this way — cooldown is a reason to pick a *different, older* fixed version before it is ever a reason to wait:
+  - **Cooldown fires only because you're looking at a fresh release, but an *older* version also clears the advisory → that older version is the answer, not waiting.** This is the common case, and it's exactly what the minimum-version step above exists to catch. Go back and pick it.
+  - **The *minimum* version that clears the advisory is itself inside the window**, and the advisory is dev-only / unreachable → now waiting is genuinely the move. Tell the user the date it clears and stop (see step 5).
+  - **The minimum fix is fresh *and* the advisory genuinely reaches `spiro`/the browser** → surface both the compromise-window risk and the advisory risk, and let the user decide with eyes open.
+
+  **Guardrail — never let cooldown end the search silently.** Before recommending "wait" on cooldown grounds, state which older versions you checked and why none clears the advisory. "Wait" is only honest once you've shown there's no mature version that fixes it; otherwise the cooldown is being used to stop looking, not to manage risk.
 - **Provenance & install scripts — what could execute or was tampered with:**
 
   ```bash
@@ -105,6 +116,7 @@ Name which bucket each moving package falls in; you'll use it to decide which St
 Summarize for the user, then stop and wait for an explicit go:
 
 - The **one kind of change** this pass makes, and the exact packages that move (from → to) — including transitives from the `--dry-run`.
+- **The target you chose and why it's the minimum** — the exact version you're recommending, and, if audit suggested a newer one, why the smaller hop clears the advisory too. If you're recommending *wait* on cooldown grounds, list the older versions you ruled out and why none works; a bare "too new, wait" without that is an incomplete pass.
 - What you read in step 3: the advisory in plain terms, whether this repo is exposed (bundled vs build/dev-only), any breaking notes.
 - **Security posture of what lands:** the age of each moving version against the 14-day cooldown, provenance/signature status, and whether the blocked-scripts list is only the expected `fsevents`/`esbuild`/`workerd`. Call out anything young or unattested explicitly — this is the part a hurried `audit fix` skips.
 - Whether step 4 flagged anything that **ships to the browser** (`spiro`) or changes **build output / deploy config** (so the user knows a build check or a dry-run is coming).
