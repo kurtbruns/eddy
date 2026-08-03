@@ -184,6 +184,7 @@ button:disabled:hover { background: var(--panel-2); }
 
 .help ul { margin: 8px 0 0; padding-left: 16px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .help b { color: var(--text); font-weight: 600; }
+.help-head { list-style: none; margin: 8px 0 2px -16px; text-transform: uppercase; letter-spacing: 0.5px; font-size: 10px; }
 
 /* Collapsible "How to use" — summary reads like a section heading, with a
    chevron that rotates open. */
@@ -241,6 +242,9 @@ footer .lic { font-variant: small-caps; }
 }
 #edit-controls { left: 16px; }
 #view-controls { right: 16px; }
+/* Tool switcher docked bottom-center (override the base top:16px). */
+#tool-controls { top: auto; bottom: 16px; left: 50%; transform: translateX(-50%); }
+#tool-seg button { padding: 6px 12px; }
 .canvas-toolbar button {
   display: flex;
   align-items: center;
