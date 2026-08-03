@@ -1,3 +1,5 @@
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
 // Bridge Claude Code's preview autoPort (.claude/launch.json) into Vite.
@@ -10,7 +12,32 @@ import { defineConfig } from "vite";
 // Vite hop to the next open port if it's taken.
 const envPort = process.env.PORT ? Number(process.env.PORT) : undefined;
 
+// Build-time version stamp (issue #17). Surfaced in the UI so a bug report can
+// name the exact build. Resolved once, here, and frozen into the bundle via
+// `define` — the client never runs git.
+const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url)));
+
+// Short git SHA: prefer the local repo (a normal build or clone), fall back to
+// the CI-provided GIT_SHA (GitHub Actions may shallow-clone, so `git` can be
+// absent or historyless), and finally "dev" when neither is available.
+function gitSha() {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    // no git / not a repo — fall through
+  }
+  if (process.env.GIT_SHA) return process.env.GIT_SHA.slice(0, 7);
+  return "dev";
+}
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __GIT_SHA__: JSON.stringify(gitSha()),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   server: {
     port: envPort ?? 5173,
     strictPort: envPort !== undefined,

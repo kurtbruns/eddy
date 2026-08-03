@@ -1635,5 +1635,15 @@ document.getElementById("zoom-out").addEventListener("click", () =>
 );
 zoomLabel.addEventListener("click", resetView);
 
+// Build stamp (issue #17). __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
+// in at build time by Vite's `define` (see vite.config.js). Rendered into the
+// sidebar footer so a bug report can quote the exact deployed build; the full
+// build time rides along in the title tooltip.
+const buildEl = document.getElementById("build");
+if (buildEl) {
+  buildEl.textContent = `v${__APP_VERSION__} · ${__GIT_SHA__}`;
+  buildEl.title = `Eddy v${__APP_VERSION__} (${__GIT_SHA__}) — built ${__BUILD_TIME__}`;
+}
+
 // Initial sizing + demo are driven by the ResizeObserver above, which fires
 // once the canvas has a real layout size.
