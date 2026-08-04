@@ -25,6 +25,27 @@
     <!-- Browser chrome color, per theme — matches the app background. -->
     <meta name="theme-color" content="#1e1e24" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f4f4f7" media="(prefers-color-scheme: light)" />
+
+    <!-- Social share preview (Open Graph). og:image and og:url must be absolute,
+         so they name the deploy origin explicitly. Twitter/X reads these OG tags
+         for the title, description, and image — only the card *type* needs a
+         twitter-specific line, so that's the one twitter: tag we carry. The image
+         (public/og.png) is generated from public/og.svg. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://eddy.kurtbruns.workers.dev/" />
+    <meta property="og:title" content="Eddy: a Spiro curve editor" />
+    <meta
+      property="og:description"
+      content="Eddy — a minimal browser editor for drawing smooth, curvature-continuous Spiro splines."
+    />
+    <meta property="og:image" content="https://eddy.kurtbruns.workers.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The Eddy wordmark beside a Spiro spline rendered with its on-curve control points."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <div id="app">

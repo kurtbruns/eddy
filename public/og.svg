@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
+  <title>Eddy — a spline editor</title>
+  <desc>The Eddy wordmark beside a Spiro spline rendered with the editor's on-curve control points.</desc>
+
+  <!-- Social-share (Open Graph) card, 1200x630. Source of truth for public/og.png;
+       re-export the PNG from this file if it changes. The hero is a real exported
+       Eddy drawing: the closed spline path filled at low opacity reads as a tapering
+       ribbon, overlaid with its control points in the editor's own knot colours
+       (green = smooth / G2, blue = flowing / G4). Dark ground so the card holds its
+       edge on the light chat surfaces where links unfurl; an OG image can't adapt to
+       the viewer's theme, so one background must work everywhere. -->
+
+  <rect width="1200" height="630" fill="#1e1e24"/>
+
+  <svg x="266" y="55" width="668" height="460" viewBox="513.81 245.32 363.12 249.88" aria-hidden="true">
+    <path
+      d="M 857.98 372.12 C 837.15 373.27, 816.42 377.18, 796.88 384.48 C 776.12 392.23, 756.96 403.8, 739.08 416.89 C 721.2 429.98, 704.38 444.52, 686.08 457.02 C 667.79 469.53, 647.58 479.95, 625.71 483.58 C 603.85 487.2, 580.5 483.41, 561.92 471.33 C 547.01 461.64, 535.53 446.93, 529.26 430.29 C 522.99 413.65, 521.81 395.3, 524.66 377.75 C 527.51 360.19, 534.23 343.38, 543.4 328.14 C 552.23 313.47, 563.33 300.17, 576.19 288.87 C 589.05 277.57, 603.74 268.24, 619.74 262.16 C 635.75 256.09, 653.17 253.32, 670.15 255.46 C 687.14 257.6, 703.68 264.86, 715.71 277.04 C 729.64 291.14, 736.82 311.63, 734.73 331.34 C 732.64 351.05, 721.31 369.59, 704.72 380.43 C 688.12 391.26, 666.58 394.18, 647.71 388.13 C 628.83 382.08, 613 367.19, 605.82 348.71 C 604.81 346.12, 603.96 343.44, 603.68 340.67 C 603.41 337.91, 603.73 335.03, 604.96 332.54 C 606.2 330.05, 608.42 327.98, 611.11 327.27 C 613.4 326.66, 615.88 327.07, 618 328.12 C 620.12 329.18, 621.89 330.85, 623.31 332.74 C 624.72 334.64, 625.81 336.76, 626.8 338.91 C 627.78 341.07, 628.68 343.26, 629.75 345.37 C 634.98 355.62, 644.61 363.54, 655.68 366.65 C 666.75 369.77, 679.1 368.03, 688.9 362.01 C 698.71 355.99, 705.82 345.81, 708.27 334.57 C 710.71 323.33, 708.52 311.21, 702.6 301.35 C 696.06 290.44, 685.17 282.4, 673.05 278.54 C 660.93 274.69, 647.7 274.87, 635.41 278.13 C 623.12 281.39, 611.71 287.63, 601.82 295.63 C 591.94 303.63, 583.5 313.38, 576.8 324.19 C 566.66 340.57, 560.41 359.69, 560.97 378.95 C 561.52 398.21, 569.62 417.47, 584.2 430.06 C 595.87 440.14, 611.21 445.63, 626.61 446.03 C 642.02 446.43, 657.27 442, 671.05 435.11 C 684.84 428.23, 697.31 419.02, 709.56 409.67 C 721.81 400.32, 733.98 390.8, 747.12 382.76 C 760.27 374.72, 774.4 368.23, 789.24 364.08 C 810.2 358.21, 832.18 357.19, 853.95 357.04 C 855.38 357.03, 856.82 357.02, 858.25 357.13 C 859.68 357.24, 861.11 357.47, 862.47 357.92 C 863.83 358.37, 865.13 359.05, 866.2 360 C 867.28 360.95, 868.13 362.18, 868.53 363.56 C 868.93 364.94, 868.86 366.46, 868.25 367.76 C 867.69 368.94, 866.71 369.89, 865.58 370.54 C 864.45 371.19, 863.17 371.56, 861.88 371.78 C 860.59 371.99, 859.29 372.05, 857.98 372.12 Z"
+      fill="#e7e7ea" fill-opacity="0.07" stroke="#e7e7ea" stroke-width="2.4"/>
+    <g stroke="#1e1e24" stroke-width="1.4">
+      <circle cx="857.98" cy="372.12" r="5" fill="#7bd88f"/>
+      <circle cx="796.88" cy="384.48" r="5" fill="#6ea8fe"/>
+      <circle cx="561.92" cy="471.33" r="5" fill="#6ea8fe"/>
+      <circle cx="543.40" cy="328.14" r="5" fill="#6ea8fe"/>
+      <circle cx="715.71" cy="277.04" r="5" fill="#7bd88f"/>
+      <circle cx="605.82" cy="348.71" r="5" fill="#7bd88f"/>
+      <circle cx="611.11" cy="327.27" r="5" fill="#7bd88f"/>
+      <circle cx="629.75" cy="345.37" r="5" fill="#7bd88f"/>
+      <circle cx="702.60" cy="301.35" r="5" fill="#6ea8fe"/>
+      <circle cx="576.80" cy="324.19" r="5" fill="#6ea8fe"/>
+      <circle cx="584.20" cy="430.06" r="5" fill="#6ea8fe"/>
+      <circle cx="789.24" cy="364.08" r="5" fill="#6ea8fe"/>
+      <circle cx="853.95" cy="357.04" r="5" fill="#7bd88f"/>
+      <circle cx="868.25" cy="367.76" r="5" fill="#7bd88f"/>
+    </g>
+  </svg>
+
+  <text x="70" y="558" font-family="Inter, -apple-system, system-ui, sans-serif" font-size="62" font-weight="600" fill="#e7e7ea">Eddy</text>
+  <text x="72" y="596" font-family="Inter, -apple-system, system-ui, sans-serif" font-size="26" font-weight="400" fill="#9a9aa6">A spline editor</text>
+</svg>
