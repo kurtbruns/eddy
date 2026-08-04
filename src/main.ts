@@ -48,7 +48,6 @@ import {
   dismissSyncNotice,
   restoreSaved,
   syncFromStorage,
-  syncOnFocus,
 } from "./persistence";
 import {
   observeCanvasSize,
@@ -75,19 +74,11 @@ window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("blur", onBlur);
 
-// Keep same-origin tabs consistent. Two triggers cover the shared drawing:
-//  - `storage` fires live in other open tabs on each autosave;
-//  - focus / becoming visible catches a backgrounded tab up on return, since a
-//    storage event only reaches tabs that were open when the write happened.
-// Both reconcile: adopt the newer save when this tab is clean, otherwise surface
-// a conflict (see persistence.ts) rather than clobber local edits.
+// Notice when another same-origin tab saves the shared drawing. The `storage`
+// event fires live in every other open tab on each autosave; this tab never
+// swaps its own document silently — it just raises the "updated in another tab"
+// banner so the user can Reload to take it (see persistence.ts).
 window.addEventListener("storage", syncFromStorage);
-window.addEventListener("focus", syncOnFocus);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") {
-    syncOnFocus();
-  }
-});
 
 // Re-render when the OS switches between light and dark so the canvas (which
 // reads its colours from CSS variables) picks up the new theme immediately.

@@ -95,8 +95,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 ## 9. Persistence & history
 
 - The **document only** (`paths`) is auto-saved to local storage on every committed edit and restored on load. View, selection, active path, brush, and tool are **not** persisted.
-- **Cross-tab sync.** Local storage is shared per origin, so multiple tabs share one saved drawing. A tab **adopts** the latest save automatically — when another tab saves while this tab is open, and again whenever this tab is brought back to the foreground (focused or made visible) — but only if it has no edits of its own since the last shared point. Adopting resets the active path and selection and adds a history entry, so undo/redo stay coherent. The net effect: whichever tab you look at reflects your latest work without a manual reload.
-- **Conflict.** A tab that *has* its own edits is never clobbered by another tab's save. Instead it shows a dismissible **"updated in another tab"** banner with a **Reload** action: reload to take the other tab's version, or keep editing and this tab's next save wins. The × keeps this tab's version (it reappears only if another tab saves again). Two independently-edited drawings are never merged.
+- **Multiple tabs.** Local storage is shared per origin, so multiple tabs open to Eddy share one saved drawing, and the last tab to autosave wins that key. A tab **never** swaps its own document to another tab's automatically — that silent change is deliberately avoided. When another tab saves a drawing different from what this tab shows, this tab surfaces a dismissible **"updated in another tab"** banner with a **Reload** action: reload to take the other tab's version, or keep editing and this tab's next save wins the shared key. The × keeps this tab's version (the banner reappears only if another tab saves again). No merging of two independently-edited drawings.
 - **Undo/redo** (⌘Z / ⌘⇧Z / ⌘Y, and toolbar buttons) snapshot the document. One history entry per discrete gesture (a point add, a move, a retype, a cut, a delete, etc.). Brush changes and pure selection changes do not create history entries. Each entry also records the draw anchor (which path and end you were extending) so undo/redo return you to drawing the same spline — even across a structural change like a join that reorders paths.
 
 ## 10. Visual feedback
@@ -105,7 +104,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 - **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove.
 - **Marquee** draws a dashed rubber-band rectangle. **Selected points** are enlarged/outlined.
 - Optional **control polygon** overlay (toggle); it is force-shown for any path that fails to solve.
-- A corner **notice** surfaces state, in precedence order: a cross-tab "updated in another tab" conflict (with a Reload action), an unsolvable-path warning, or a "press Esc to finish" hint while drawing. An empty document shows a "click to add your first point" prompt.
+- A corner **notice** surfaces state, in precedence order: an "updated in another tab" banner (with a Reload action), an unsolvable-path warning, or a "press Esc to finish" hint while drawing. An empty document shows a "click to add your first point" prompt.
 
 ## 11. Keyboard reference
 
