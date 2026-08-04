@@ -11,9 +11,15 @@
 
     <!-- Favicon: adaptive SVG mark (tracks light/dark browser chrome), with
          .ico and apple-touch-icon fallbacks. Rasters generated from the same
-         swirl path as favicon.svg. -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+         swirl path as favicon.svg.
+
+         sizes="any" on the SVG + a single-size .ico is deliberate: if the .ico
+         advertises the exact pixel size Chrome wants for the tab (16/32/48), it
+         picks the static raster and the adaptive SVG never runs. Marking the SVG
+         as scalable ("any") and limiting the .ico to one size makes Chrome prefer
+         the SVG, so light/dark tracking actually takes effect. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- Browser chrome color, per theme — matches the app background. -->
