@@ -169,9 +169,9 @@ export interface HistoryEntry {
 }
 
 /**
- * The persisted document is a versioned envelope: the bare paths wrapped in
- * `{ version, paths }` so a future schema change can migrate an old save
- * instead of discarding it.
+ * A restored document: the paths recovered from a saved drawing, migrated up to
+ * the current schema and unwrapped from the on-disk `{ version, paths }`
+ * envelope. The envelope is a runtime JSON shape read by loadSaved(), not a type.
  */
 export type PersistedDoc = Path[];
 /**

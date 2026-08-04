@@ -52,7 +52,7 @@ import {
   updateNotice,
   zoomAt,
 } from "./render";
-import { state, TYPE_DESC, ui } from "./state";
+import { POINT_TYPES, state, TYPE_DESC, ui } from "./state";
 import { dismissTip, resetTips } from "./tips";
 import type { LicenseData, LicenseEntry, PointType, Tool } from "./types";
 
@@ -93,12 +93,14 @@ typeButtons.addEventListener("click", (e) => {
 // Hovering a segment previews that type's description without committing;
 // leaving the control restores the active type's description.
 typeButtons.addEventListener("pointerover", (e) => {
-  const t = closestButton(e);
-  if (!t) {
+  const type = closestButton(e)?.dataset.type;
+  // dataset.type is authored in index.html; validate it (like setType) so the
+  // hover preview only ever shows a real knot type and the cast is checked.
+  if (!type || !POINT_TYPES.includes(type as PointType)) {
     return;
   }
-  ui.hoverType = t.dataset.type as PointType;
-  typeDescEl.textContent = TYPE_DESC[ui.hoverType] ?? "";
+  ui.hoverType = type as PointType;
+  typeDescEl.textContent = TYPE_DESC[ui.hoverType];
 });
 typeButtons.addEventListener("pointerleave", () => {
   ui.hoverType = null;
