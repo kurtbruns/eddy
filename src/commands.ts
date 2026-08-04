@@ -4,9 +4,11 @@
 // changes the document, commits a history entry.
 
 import { commit } from "./history";
+import { serializeDocument } from "./persistence";
 import { refreshCursor, render } from "./render";
 import { pointBounds, solvePath } from "./solve";
 import {
+  allPoints,
   altDeletable,
   clearSelection,
   endpointRole,
@@ -302,6 +304,29 @@ export function deleteSelected() {
 }
 
 /* ----------------------------- Export ----------------------------- */
+// One export that serves two audiences at once: a valid SVG that any renderer
+// previews as the *solved* geometry, carrying the *source* document envelope in
+// its <metadata> at full precision. A picture to look at, a save file to reopen
+// — the same file. The embedded envelope is byte-for-byte the localStorage
+// auto-save (via serializeDocument), so a future import reuses decodeDocument on
+// the extracted text. See docs/SPEC.md §12.
+
+// Trigger a client-side file download of `data` under `name`. A revoked object
+// URL on an off-DOM anchor — no server round-trip, nothing left mounted.
+function download(name: string, data: string, type: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Escape the three characters that would break out of XML text content, so the
+// document JSON survives inside <metadata> whatever a future field might carry.
+// The XML parser reverses this on read, so JSON.parse sees the original bytes.
+const xmlText = (s: string): string =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 const fmt = (n: number): number => Math.round(n * 100) / 100;
 
@@ -334,8 +359,11 @@ function toSvgSubpath(strands: Strand[], closed: boolean): string {
 }
 
 /**
- * Download the drawing as an SVG file, solved to beziers and cropped tight to
- * its content (independent of the current pan/zoom). A no-op when empty.
+ * Download the drawing as an SVG: the solved beziers cropped tight to their
+ * content (independent of pan/zoom) for preview, plus the full-precision source
+ * document embedded in <metadata> so the file reopens losslessly later. A no-op
+ * only on a truly empty document. The double extension marks it as an
+ * importable Eddy project.
  */
 export function exportSvg() {
   const subpaths: string[] = [];
@@ -348,24 +376,32 @@ export function exportSvg() {
     subpaths.push(toSvgSubpath(strands, path.closed));
     all.push(...strands);
   }
-  if (!all.length) {
+  // The SVG *is* the save file, so gate on the document, not the geometry: a lone
+  // point (or any path that doesn't solve into a drawable strand) still has a
+  // source worth exporting. Only a document with no points at all has nothing.
+  const points = allPoints();
+  if (!points.length) {
     return;
   }
 
-  // Export tight to the content, independent of the current pan/zoom.
+  // Frame tight to the content (independent of pan/zoom): the solved geometry
+  // when there is any, else the raw control points so an unsolved document still
+  // gets a valid viewBox.
   const pad = 8;
-  const b = strandBounds(all);
+  const b = all.length ? strandBounds(all) : pointBounds(points);
   const w = fmt(b.maxx - b.minx + pad * 2);
   const h = fmt(b.maxy - b.miny + pad * 2);
   const vb = `${fmt(b.minx - pad)} ${fmt(b.miny - pad)} ${w} ${h}`;
+  // <metadata> carries the source document (ignored by renderers); the <path> is
+  // the baked, rounded preview. The two travel together but never merge — and an
+  // unsolvable document exports its source with no <path> rather than nothing.
+  const doc = xmlText(serializeDocument(state.paths));
+  const pathEl = subpaths.length
+    ? `\n  <path d="${subpaths.join(" ")}" fill="none" stroke="black" stroke-width="2"/>`
+    : "";
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${vb}">
-  <path d="${subpaths.join(" ")}" fill="none" stroke="black" stroke-width="2"/>
+  <metadata id="eddy-document">${doc}</metadata>${pathEl}
 </svg>
 `;
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "spline.svg";
-  a.click();
-  URL.revokeObjectURL(url);
+  download("drawing.eddy.svg", svg, "image/svg+xml");
 }

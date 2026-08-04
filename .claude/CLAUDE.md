@@ -94,10 +94,20 @@ inside a single module only (e.g. the drag bookkeeping in `input.ts`) stay local
 ## Persistence & schema versioning
 
 The auto-saved drawing (`localStorage['eddy:drawing']`) is a **version envelope**:
-`{ version, paths }` (`src/persistence.ts`). Only the document is saved — view,
-selection, tool, brush, and active path are transient. All storage access is
-guarded so private-mode / quota errors can't break editing. A returning user
-with a saved drawing opens in **Select**, not Draw.
+`{ generator, format, version, paths }` (`src/persistence.ts`). Only the document
+is saved — view, selection, tool, brush, and active path are transient. All
+storage access is guarded so private-mode / quota errors can't break editing. A
+returning user with a saved drawing opens in **Select**, not Draw.
+
+One codec writes and reads that envelope, shared by the auto-save and file
+export: `serializeDocument(paths)` writes it, and `decodeDocument(raw)` returns a
+discriminated `{ ok, paths } | { ok, reason }` (parse / shape / version / migrate
+checks) — `loadSaved` is a thin wrapper that flattens the reasons for silent
+restore, and a future file import speaks them as user-facing notices. SVG export
+embeds this same envelope in the file's `<metadata>`, so the exported picture and
+the localStorage save are the same bytes and re-open through the same migrations.
+`generator` is human decoration; `format` self-identifies a file (an optional
+decode hint — a legacy bare `{ version, paths }` still decodes).
 
 To change the document shape:
 

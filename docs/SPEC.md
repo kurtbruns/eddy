@@ -172,8 +172,20 @@ points" tool in Illustrator, Photoshop, and Affinity, which is what this Select 
 
 ## 12. Export
 
-Export the solved geometry of all paths as a single SVG `<path>`, sized to a tight bounding box
-of the content (independent of the current pan/zoom).
+Export downloads a single **SVG** (`drawing.eddy.svg`) that serves two purposes at once, and is a
+no-op on an empty document:
+
+- **A picture.** The *solved* geometry of all paths as one `<path>`, sized to a tight bounding box
+  of the content (independent of the current pan/zoom). Any viewer or browser previews it.
+- **A save file.** The *source* document — the versioned `{ version, paths }` envelope at full
+  precision (no rounding), byte-for-byte the auto-saved payload — is embedded in the SVG's
+  `<metadata>` element, which renderers ignore. This makes the file losslessly re-openable later
+  (import is a planned follow-up); it self-identifies with a `format` tag. The double extension
+  marks it as an importable Eddy project.
+
+The embedded source is the same envelope produced by the codec that writes the localStorage
+auto-save, so the two can never drift. Caveat: an SVG optimizer that strips `<metadata>` (e.g.
+SVGO's defaults) removes the source while leaving a valid picture — keep the original to re-open.
 
 ## 13. Edge cases
 
