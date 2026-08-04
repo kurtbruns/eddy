@@ -23,6 +23,8 @@ npm run format     # Biome format only, writing fixes
 
 Push and PR run `npm run ci` + `npm run typecheck` + `npm run build` as the quality gate (`.github/workflows/deploy.yml`); a push to `main` then deploys to Cloudflare via `wrangler-action`. `npm run deploy` builds and publishes by hand. There is a linter and type-checker but **no test suite**.
 
+Changes land on a **linear history** (`main`'s ruleset forbids merge commits), so the choice is **squash vs rebase**. Default to **squash**: the usual short-lived `claude/*` branch is one logical change whose intermediate commits (WIP, lint fixups) are noise, and a single squashed commit captures it. Prefer **rebase** when the branch is a curated series of self-contained commits each worth standing alone on `main` — independent refactors, or a sequence you'd want to bisect or revert one at a time. Either way the ruleset needs the branch current with base and `check` green, so skip the manual update-and-wait dance: queue with `gh pr merge --squash --auto` (or `--rebase --auto`) and GitHub lands it once both hold, without weakening any gate. Merged head branches delete themselves.
+
 ## Architecture
 
 The editor is **TypeScript under `strict`** (`tsconfig.json`), split into focused ES modules under `src/`. Load order flows one way from leaves (`types`, `dom`, `storage`) to the entry (`main`). One import cycle remains — `history`↔`persistence`, via `commit`/`persist` — and it's safe because every cross-module reference happens *inside a function body* at call time, never at module eval.
