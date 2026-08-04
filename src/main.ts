@@ -1,5 +1,5 @@
 /* ------------------------------- Main ----------------------------- */
-// Eddy, an interactive Spiro-curve editor — the entry point.
+// Eddy, an interactive spline editor — the entry point.
 //
 // The document is a list of *paths*, each { points: [{x,y,type}], closed }.
 // Points live in world coordinates; a view transform { x, y, scale } maps
