@@ -1,17 +1,21 @@
 ---
 name: release
-description: Release a new version of Eddy by bumping the version number, tagging the commit, pushing, and confirming the new version reached the live site. Runs only when you ask for it.
+description: Release a new version of Eddy by bumping the version number, landing it on main through a pull request, tagging the deployed commit, and confirming the new version reached the live site. Runs only when you ask for it.
 disable-model-invocation: true
-allowed-tools: Read, Bash(git status:*), Bash(git pull:*), Bash(git log:*), Bash(git push:*), Bash(git describe:*), Bash(git rev-parse:*), Bash(npm version:*), Bash(gh run:*), Bash(gh release:*)
+allowed-tools: Read, Bash(git status:*), Bash(git pull:*), Bash(git fetch:*), Bash(git log:*), Bash(git switch:*), Bash(git checkout:*), Bash(git commit:*), Bash(git push:*), Bash(git tag:*), Bash(git describe:*), Bash(git rev-parse:*), Bash(npm version:*), Bash(gh pr create:*), Bash(gh pr checks:*), Bash(gh pr merge:*), Bash(gh run:*), Bash(gh release:*)
 ---
 
 # Release a new version of Eddy
 
-Eddy is a website, not a package people install, so you don't have to release anything for a change to go live. Every merge to `main` deploys automatically through the CI / Deploy workflow (`.github/workflows/deploy.yml`). A release is a separate, optional step that bumps the version number in `package.json`, tags that commit, and lets the same automatic deploy carry the new number into the footer at the bottom of the app.
+Eddy is a website, not a package people install, so you don't have to release anything for a change to go live. Every merge to `main` deploys automatically through the CI / Deploy workflow (`.github/workflows/deploy.yml`). A release is a separate, optional step that bumps the version number in `package.json`, lands it on `main` like every other change — through a pull request — tags the deployed commit, and lets the same automatic deploy carry the new number into the footer at the bottom of the app.
 
 Reach for it when you want a clear, named marker for a milestone, not on every deploy. The version number is there for people to read. The git commit SHA, also shown in the footer, is what actually tells you which build is live.
 
-Run this only when someone explicitly asks. Because it pushes to `main`, follow the steps in order and stop to check with the user if anything looks wrong.
+Run this only when someone explicitly asks. Because it deploys to production, follow the steps in order and stop to check with the user if anything looks wrong.
+
+## Why a pull request
+
+`main` is protected by a repository ruleset: changes must arrive through a PR that passes the `check` job, and direct pushes are rejected. So the version bump lands the same way every other change does — on a branch, through a PR. This matters for **when you tag**: a squash-merge creates a *new* commit on `main`, so the tag has to be applied to that merged commit *after* the merge, not to the local bump commit. Tagging before the merge (what a plain `npm version` does) would leave the tag stranded on a commit that never reaches `main`. Bump the files first, tag last.
 
 ## Choosing the version number
 
@@ -50,25 +54,41 @@ git log $(git describe --tags --abbrev=0)..HEAD --oneline
 
 If there are no tags yet, this is the first release, so review `git log --oneline` and pick a number starting from the current `0.1.0`. Say which bump you're making, and why, before you run it.
 
-### 3. Bump and tag
+### 3. Bump the version on a release branch
 
-`npm version` updates `package.json` and `package-lock.json` and creates a matching `vX.Y.Z` git tag, all in one commit:
-
-```bash
-npm version <patch|minor|major>
-```
-
-### 4. Push
-
-`--follow-tags` pushes the commit and its tag together:
+Bump `package.json` and `package-lock.json` **without** committing or tagging (`--no-git-tag-version`), then commit the change on a fresh branch. Tagging is deliberately deferred to step 5, once the real `main` commit exists.
 
 ```bash
-git push origin main --follow-tags
+git switch -c release/vX.Y.Z
+npm version <patch|minor|major> --no-git-tag-version
+git commit -am "Release vX.Y.Z"
+git push -u origin release/vX.Y.Z
 ```
 
-This push triggers the deploy workflow again, which rebuilds the site with the new version number.
+### 4. Open the PR and merge it
 
-### 5. Confirm it went live
+Open the PR, wait for the `check` job to pass, then squash-merge. The merge is a push to `main`, so it triggers the deploy workflow that rebuilds the site with the new version number.
+
+```bash
+gh pr create --base main --head release/vX.Y.Z --title "Release vX.Y.Z" --fill
+gh pr checks --watch
+gh pr merge --squash --delete-branch
+```
+
+Merging deploys to production, so confirm with the user before this step.
+
+### 5. Tag the deployed commit
+
+Sync `main` to the squash-merge commit, then tag *that* commit — the one that is actually building and deploying — so the tag's SHA matches the footer's SHA:
+
+```bash
+git checkout main
+git pull
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+### 6. Confirm it went live
 
 Wait for the deploy to finish, then check that the new version is actually serving:
 
@@ -78,12 +98,12 @@ gh run watch
 
 Open the live site at https://eddy.kurtbruns.workers.dev and look at the footer. It should read `v<new version> · <sha>`, showing the version you just set alongside the short SHA of the commit you tagged (`git rev-parse --short HEAD`). When both match, the release is live.
 
-### 6. Release notes (optional)
+### 7. Release notes (optional)
 
 If the milestone is worth writing up, draft notes for the new tag:
 
 ```bash
-gh release create v<version> --generate-notes
+gh release create vX.Y.Z --generate-notes
 ```
 
 Publishing a release is public, so confirm with the user first, and use `--draft` if you're unsure.
