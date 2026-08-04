@@ -95,8 +95,8 @@ is auto-saved to local storage and restored on load, sharing the same versioned
 envelope that rides inside the exported SVG. Local storage is shared across
 same-origin tabs, so a tab picks up another tab's save automatically — both live
 while it's open and when you switch back to it — as long as it has no unsaved
-edits of its own. Whichever tab you look at reflects your latest work without a
-manual reload. A tab you're actively editing is never clobbered; it shows an
+edits of its own — a tab in that state reflects your latest work without a manual
+reload. A tab you're actively editing is never clobbered; it shows an
 "updated in another tab" banner with a Reload action instead.
 
 ## Deploy
