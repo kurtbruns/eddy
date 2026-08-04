@@ -88,8 +88,11 @@ default formatter — it reads `biome.json` automatically.
 The document is a list of paths, each a plain array of points `{ x, y, type }`.
 On every edit, each path is solved independently by spiro
 (`spiroToBezierOnContext`) into bezier "strands", which are stroked to a
-`<canvas>` and can be exported as an SVG path. The document (only) is auto-saved
-to local storage and restored on load.
+`<canvas>` and exported as an **SVG** — one that any viewer previews as the
+solved geometry, while carrying the full-precision source document in its
+`<metadata>` so the file can be re-opened losslessly later. The document (only)
+is auto-saved to local storage and restored on load, sharing the same versioned
+envelope that rides inside the exported SVG.
 
 ## Deploy
 
