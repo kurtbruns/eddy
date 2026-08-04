@@ -1,117 +1,89 @@
 ---
 name: release
-description: Cut an Eddy release — bump the app version, tag the commit, push, and verify the Cloudflare deploy carried the new version + SHA to the live footer. Manual-invoke only.
+description: Release a new version of Eddy — bump the version number, tag the commit, push, and confirm the new version reached the live site. Runs only when you ask for it.
 disable-model-invocation: true
 allowed-tools: Read, Bash(git status:*), Bash(git pull:*), Bash(git log:*), Bash(git push:*), Bash(git describe:*), Bash(git rev-parse:*), Bash(npm version:*), Bash(gh run:*), Bash(gh release:*)
 ---
 
-# Cut a release
+# Release a new version of Eddy
 
-Eddy is a **hosted SPA, not a package**, so a release is not a distribution step —
-the app is already live the moment a merge to `main` auto-deploys (the CI /
-Deploy workflow, `.github/workflows/deploy.yml`). Cutting a release is the
-separate, deliberate act of stamping a **human-legible milestone**: bump
-`package.json`'s `version`, tag that commit, and let the same deploy pipeline
-carry the new version into the live footer.
+Eddy is a website, not a package people install, so you don't have to release anything for a change to go live — every merge to `main` deploys automatically through the CI / Deploy workflow (`.github/workflows/deploy.yml`). A release is a separate, optional step: it bumps the version number in `package.json`, tags that commit, and lets the same automatic deploy carry the new number into the footer at the bottom of the app.
 
-The mechanic is borrowed from the sibling `vector` library (`npm version` + a
-pushed tag), but Eddy publishes nothing to npm. The **git SHA remains the real
-"what's deployed" identifier**; the version tag is the marker humans read.
+Do this when you want a clear, named marker for a milestone — not on every deploy. The version number is for people to read; the git commit SHA (also shown in the footer) is what actually tells you which build is live.
 
-This is a side-effectful ritual with a `git push` to `main` — that is why it is
-`disable-model-invocation: true` and runs only on an explicit `/release`. Walk
-the steps in order; stop and surface anything unexpected rather than pushing
-through it.
+Run this only when someone explicitly asks. It pushes to `main`, so follow the steps in order and stop to check with the user if anything looks wrong.
 
-## SemVer intent for an app (not a library)
+## Choosing the version number
 
-Pick the bump from what shipped since the last tag:
+Eddy follows [semantic versioning](https://semver.org): `major.minor.patch`. Pick the part to bump based on what has shipped since the last release:
 
-- **patch** — bug fixes and internal changes only; nothing a user would name.
-- **minor** — a user-facing feature or visible improvement.
-- **major** — a **document-schema break** (a `SCHEMA_VERSION` bump users would
-  feel) or a redesign users would notice.
+- **patch** (e.g. `0.1.0` → `0.1.1`) — bug fixes and internal changes only.
+- **minor** (`0.1.0` → `0.2.0`) — a new feature or a visible improvement.
+- **major** (`0.1.0` → `1.0.0`) — a redesign users would notice, or a change to the saved-drawing format that older files feel.
 
-The app version and the document-schema version (`SCHEMA_VERSION` + migrations in
-`src/persistence.ts`) are **independent axes** — a schema bump does not force an
-app-version bump, and vice versa. See CLAUDE.md's Releasing and Persistence
-sections.
+The app version and the saved-drawing format version are tracked separately. The drawing format has its own number (`SCHEMA_VERSION` in `src/persistence.ts`), and bumping one does not require bumping the other. See the Releasing and Persistence sections of CLAUDE.md.
 
 ## Steps
 
-### 1 — Pre-flight
+### 1. Check the starting point
 
-Confirm the working state is safe to release from:
+Make sure it's safe to release:
 
-- On `main` with a **clean tree**: `git status`.
-- Up to date: `git pull`.
-- The latest commit's CI is **green** — the deploy of the code you're tagging
-  must already be passing:
+- You're on `main` with no uncommitted changes: `git status`
+- You have the latest commits: `git pull`
+- The most recent commit passed CI — the build you're about to tag is already green:
 
 ```bash
 gh run list --branch main --limit 1
 ```
 
-If the tree is dirty, you're not on `main`, or CI is red/pending, **stop** and
-report it. Do not tag on top of a failing build.
+If the working tree is dirty, you're not on `main`, or CI is failing or still running, stop and tell the user. Don't tag a broken build.
 
-### 2 — Decide the bump
+### 2. Pick the bump
 
-Review what landed since the last tag and choose patch / minor / major per the
-SemVer intent above:
+Look at what has landed since the last release and choose patch, minor, or major:
 
 ```bash
-git describe --tags --abbrev=0
+git describe --tags --abbrev=0                          # the last release tag
 git log $(git describe --tags --abbrev=0)..HEAD --oneline
 ```
 
-(If no tag exists yet, `git describe` fails — this is the first release; review
-`git log --oneline` and choose from `0.1.0`.)
+If there are no tags yet, this is the first release — review `git log --oneline` and pick a number starting from the current `0.1.0`. Say which bump you're making, and why, before you run it.
 
-State the chosen bump and the one-line reason before running it.
+### 3. Bump and tag
 
-### 3 — Bump + tag
-
-`npm version` edits `package.json` (and `package-lock.json`) **and** creates the
-matching `vX.Y.Z` git tag in one step — atomic, so the tag always points at the
-version-bump commit:
+`npm version` updates `package.json` and `package-lock.json` and creates a matching `vX.Y.Z` git tag, all in one commit:
 
 ```bash
 npm version <patch|minor|major>
 ```
 
-### 4 — Push the commit and the tag
+### 4. Push
 
-`--follow-tags` pushes the version-bump commit and its annotated tag together, so
-the tag never lands without its commit:
+`--follow-tags` pushes the commit and its tag together:
 
 ```bash
 git push origin main --follow-tags
 ```
 
-This push to `main` re-triggers the CI / Deploy workflow, which redeploys and
-carries the new `__APP_VERSION__` into the build.
+This push triggers the deploy workflow again, which rebuilds the site with the new version number.
 
-### 5 — Watch the deploy, verify the live footer
+### 5. Confirm it went live
 
-Wait for the workflow to finish, then confirm the deploy actually shipped:
+Wait for the deploy to finish, then check that the new version is actually serving:
 
 ```bash
 gh run watch
 ```
 
-Then check the live site's footer at **https://eddy.kurtbruns.workers.dev** shows
-`v<new version> · <sha>` — the version you just bumped and the short SHA of the
-tagged commit (`git rev-parse --short HEAD`). Matching version **and** SHA is the
-proof the tagged build is what's live.
+Open the live site at https://eddy.kurtbruns.workers.dev and look at the footer. It should read `v<new version> · <sha>` — the version you just set and the short SHA of the commit you tagged (`git rev-parse --short HEAD`). When both match, the release is live.
 
-### 6 — (Optional) Release notes
+### 6. Release notes (optional)
 
-If the milestone warrants notes, draft a GitHub release for the new tag:
+If the milestone is worth writing up, draft notes for the new tag:
 
 ```bash
 gh release create v<version> --generate-notes
 ```
 
-Publishing the release is a user-facing action — confirm before creating it, and
-prefer `--draft` if there's any doubt.
+Publishing a release is public, so confirm with the user first, and use `--draft` if you're unsure.
