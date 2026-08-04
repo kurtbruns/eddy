@@ -75,7 +75,7 @@ Onboarding **tips** live in `src/tips.ts` and persist their own keys (`eddy:dism
 
 ## Releasing
 
-Deploy and release are separate. **Deploy** auto-fires on every merge to `main` (see Commands) — continuous, unversioned. **Cutting a release** is a deliberate, occasional act run via the `/release` skill: `npm version <patch|minor|major>` then `git push origin main --follow-tags` bumps `package.json` and tags the commit. The **app version** (footer `__APP_VERSION__`, SemVer) and **schema version** (`SCHEMA_VERSION` + migrations, see Persistence) are independent axes — the footer may lag between bumps, so the **git SHA is the true deploy identifier**.
+Deploy and release are separate. **Deploy** auto-fires on every merge to `main` (see Commands) — continuous, unversioned. **Cutting a release** is a deliberate, occasional act run via the `/release` skill. `main` is protected by a ruleset (PR + `check` required, no direct push), so a release lands like any other change: bump `package.json` with `npm version <patch|minor|major> --no-git-tag-version` on a release branch, open a PR, squash-merge, then tag the *merged* commit and push the tag. Tagging after the merge — not with the local bump commit — keeps the tag's SHA on the commit that actually deploys. The **app version** (footer `__APP_VERSION__`, SemVer) and **schema version** (`SCHEMA_VERSION` + migrations, see Persistence) are independent axes — the footer may lag between bumps, so the **git SHA is the true deploy identifier**.
 
 ## Point types
 
