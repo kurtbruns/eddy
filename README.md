@@ -92,7 +92,12 @@ On every edit, each path is solved independently by spiro
 solved geometry, while carrying the full-precision source document in its
 `<metadata>` so the file can be re-opened losslessly later. The document (only)
 is auto-saved to local storage and restored on load, sharing the same versioned
-envelope that rides inside the exported SVG.
+envelope that rides inside the exported SVG. Local storage is shared across
+same-origin tabs, so a tab picks up another tab's save automatically — both live
+while it's open and when you switch back to it — as long as it has no unsaved
+edits of its own — a tab in that state reflects your latest work without a manual
+reload. A tab you're actively editing is never clobbered; it shows an
+"updated in another tab" banner with a Reload action instead.
 
 ## Deploy
 
