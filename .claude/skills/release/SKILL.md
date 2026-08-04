@@ -98,12 +98,16 @@ gh run watch
 
 Open the live site at https://eddy.kurtbruns.workers.dev and look at the footer. It should read `v<new version> · <sha>`, showing the version you just set alongside the short SHA of the commit you tagged (`git rev-parse --short HEAD`). When both match, the release is live.
 
-### 7. Release notes (optional)
+### 7. Release notes
 
-If the milestone is worth writing up, draft notes for the new tag:
+A **minor** or **major** release marks a user-visible milestone, so it gets written notes — draft them as part of the release, don't treat it as an afterthought. A **patch** is bug fixes and internal changes only, so notes there are optional; skip them unless the fix is worth calling out.
+
+Start from the auto-generated changelog (it lists the merged PRs since the last tag), then edit it into something a reader gets value from — lead with what changed for them, not a raw PR dump:
 
 ```bash
 gh release create vX.Y.Z --generate-notes
 ```
 
-Publishing a release is public, so confirm with the user first, and use `--draft` if you're unsure.
+To hand-write the notes instead of (or on top of) the generated list, pass `--notes` with your own text, or `--notes-file` to read from a file.
+
+Publishing a release is public, so confirm the wording with the user first, and use `--draft` if you want them to review it on GitHub before it goes live.
