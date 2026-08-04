@@ -31,7 +31,7 @@ export function commit() {
   });
   histIndex = history.length - 1;
   updateHistoryButtons();
-  persist(snap); // auto-save on every committed edit
+  persist(state.paths); // auto-save on every committed edit
 }
 
 function restore(entry: HistoryEntry) {

@@ -180,6 +180,28 @@ export type PersistedDoc = Path[];
 export type Migration = (paths: Path[]) => Path[];
 
 /**
+ * Why decodeDocument rejected a payload. localStorage restore flattens every
+ * code to "no save"; a file import speaks them as user-facing reasons — `empty`
+ * (nothing there), `parse-error` (not JSON), `bad-shape` (not our envelope),
+ * `too-new` (version ahead of this build), `migration-failed` (can't upgrade).
+ */
+export type DecodeReason =
+  | "empty"
+  | "parse-error"
+  | "bad-shape"
+  | "too-new"
+  | "migration-failed";
+
+/**
+ * The result of reading a document envelope: the migrated paths on success, or
+ * a reason on failure. A discriminated result rather than paths-or-null so a
+ * caller (import) can explain *why* a file didn't load; storage ignores the why.
+ */
+export type DecodeResult =
+  | { ok: true; paths: Path[] }
+  | { ok: false; reason: DecodeReason };
+
+/**
  * A single onboarding tip in the top-center banner: shown while its `when`
  * predicate holds, until dismissed or auto-retired.
  */
