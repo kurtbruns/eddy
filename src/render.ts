@@ -53,7 +53,7 @@ const CUT_CURSOR =
 // Custom Select arrow — oversized to match the pen cursor's weight, with a white
 // under-outline so it reads on any theme. Hotspot at the tip (top-left).
 const SELECT_CURSOR =
-  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M5 2.5 L5 19.5 L9 15.6 L11.7 21.4 L14 20.4 L11.3 14.8 L16.8 14.8 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 5 3, default";
+  "url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24'><path d='M5 2.5 L5 19.5 L8.7 15.6 L10.9 22.1 L14.4 20.5 L11.3 14.8 L16.8 14.8 Z' fill='%23111' stroke='%23fff' stroke-width='1.5' stroke-linejoin='round'/></svg>\") 5 3, default";
 // Trash cursor shown when ⌥-hovering an interior point in Draw, where a click
 // would delete it. A white-filled can body with two ribs, over a white halo and
 // a black outline, so the middle reads solid on any theme.
