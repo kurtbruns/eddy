@@ -626,26 +626,71 @@ function updatePathControls() {
   }
 }
 
+// The pending flash's auto-clear timer, so a fresh flash resets the countdown
+// and an early dismiss can cancel it. 0 = none scheduled.
+let flashTimer = 0;
+
 /**
- * Refresh the top-center banner: a cross-tab sync conflict, else a hard solve
- * alert, else the active onboarding tip, else hidden.
+ * Show a transient banner message — the immediate feedback for a one-off action
+ * (an import) — then auto-clear it. Takes precedence over every other banner
+ * while it's up, since it answers something the user just did.
+ */
+export function flashNotice(text: string, tone: "info" | "error") {
+  state.flash = { text, tone };
+  clearTimeout(flashTimer);
+  // Errors linger longer than confirmations — there may be something to read.
+  flashTimer = window.setTimeout(
+    () => {
+      state.flash = null;
+      updateNotice();
+    },
+    tone === "error" ? 7000 : 4000,
+  );
+  updateNotice();
+}
+
+/**
+ * Clear the flash immediately (its ×), cancelling the auto-clear timer.
+ */
+export function dismissFlash() {
+  clearTimeout(flashTimer);
+  state.flash = null;
+  updateNotice();
+}
+
+/**
+ * Refresh the top-center banner: a transient flash (import result), else a
+ * cross-tab sync conflict, else a hard solve alert, else the active onboarding
+ * tip, else hidden.
  */
 export function updateNotice() {
-  // One banner, clear precedence: a sync conflict (another tab saved newer work)
+  // One banner, clear precedence: a flash (the direct answer to what the user
+  // just did) outranks a sync conflict (another tab saved newer work), which
   // outranks a solve alert (hard, not dismissible), which outranks an onboarding
   // tip (dismissible). Most of the time it's none of them.
-  const sync = state.syncBehind;
-  const warn = !sync && state.solveError;
-  const tip = sync || warn ? null : activeTip();
-  noticeEl.hidden = !(sync || warn || tip);
+  const flash = state.flash;
+  const sync = !flash && state.syncBehind;
+  const warn = !flash && !sync && state.solveError;
+  const tip = flash || sync || warn ? null : activeTip();
+  noticeEl.hidden = !(flash || sync || warn || tip);
+  // Exactly one tone class at a time: an error flash uses the solid alert fill,
+  // an info flash and a sync conflict share the calm accent tint.
+  noticeEl.classList.toggle("error", !!flash && flash.tone === "error");
   noticeEl.classList.toggle("warn", warn);
-  noticeEl.classList.toggle("sync", sync);
-  // The Reload action belongs only to the sync conflict; the × dismisses both a
-  // conflict and a tip, so main.ts branches on dataset.action to tell them apart.
+  noticeEl.classList.toggle("sync", sync || (!!flash && flash.tone === "info"));
+  // The Reload action belongs only to the sync conflict; the × dismisses a
+  // flash, a conflict, and a tip, so main.ts branches on dataset.action.
   noticeReloadEl.hidden = !sync;
-  noticeDismissEl.hidden = !(sync || tip);
+  noticeDismissEl.hidden = !(flash || sync || tip);
   if (noticeEl.hidden) {
     delete noticeDismissEl.dataset.action;
+    return;
+  }
+  if (flash) {
+    noticeTextEl.textContent = flash.text;
+    noticeDismissEl.dataset.action = "flash";
+    noticeDismissEl.setAttribute("aria-label", "Dismiss");
+    delete noticeDismissEl.dataset.tipId;
     return;
   }
   if (sync) {
