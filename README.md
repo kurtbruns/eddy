@@ -44,7 +44,7 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
 Your drawing auto-saves to the browser as you work. To keep a copy or share one, use the **Document** section:
 
 - **Export SVG** downloads `drawing.eddy.svg`, a normal SVG that previews the curve anywhere and also carries the full-precision source in its `<metadata>` so it re-opens losslessly.
-- **Open…** and **Import…** both read an exported Eddy SVG (or a bare JSON envelope). **Open** replaces the current drawing with the file's; **Import** adds the file's paths to it. Each is a single step, so **⌘/Ctrl+Z** undoes it. A file with no Eddy source (e.g. an SVG whose metadata an optimizer stripped) is reported rather than loaded.
+- **Open** and **Import** both read an exported Eddy SVG (or a bare JSON envelope). **Open** replaces the current drawing with the file's; **Import** adds the file's paths to it. Each is a single step, so **⌘/Ctrl+Z** undoes it. A file with no Eddy source (e.g. an SVG whose metadata an optimizer stripped) is reported rather than loaded.
 
 The full interaction model is documented in [docs/SPEC.md](docs/SPEC.md).
 
