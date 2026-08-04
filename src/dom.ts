@@ -29,6 +29,7 @@ export const canvas = byId<HTMLCanvasElement>("canvas");
 export const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 export const noticeEl = byId("notice");
 export const noticeTextEl = byId("notice-text");
+export const noticeReloadEl = byId<HTMLButtonElement>("notice-reload");
 export const noticeDismissEl = byId<HTMLButtonElement>("notice-dismiss");
 export const undoBtn = byId<HTMLButtonElement>("undo-btn");
 export const redoBtn = byId<HTMLButtonElement>("redo-btn");

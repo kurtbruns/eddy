@@ -591,6 +591,33 @@ footer .build:empty {
   background: color-mix(in srgb, var(--warn) 12%, var(--panel));
   border-color: color-mix(in srgb, var(--warn) 35%, transparent);
 }
+/* Cross-tab sync conflict — a calm accent tint, informational not alarming. */
+.notice.sync {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+/* The Reload action inside the sync banner: a small, clearly-clickable button
+   (the banner itself stays click-through, so actions opt back in). */
+.notice-action {
+  pointer-events: auto;
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.notice-action:hover {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: var(--accent);
+}
+.notice-action[hidden] {
+  display: none;
+}
 
 /* Licenses & attribution modal. Native <dialog> — focus trap, Esc,
    and inertness come for free; we only style the box and backdrop. */

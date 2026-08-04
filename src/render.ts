@@ -14,6 +14,7 @@ import {
   getVar,
   noticeDismissEl,
   noticeEl,
+  noticeReloadEl,
   noticeTextEl,
   zoomLabel,
 } from "./dom";
@@ -626,25 +627,45 @@ function updatePathControls() {
 }
 
 /**
- * Refresh the top-center banner: a hard solve alert, else the active
- * onboarding tip, else hidden.
+ * Refresh the top-center banner: a cross-tab sync conflict, else a hard solve
+ * alert, else the active onboarding tip, else hidden.
  */
 export function updateNotice() {
-  // One banner, clear precedence: a solve alert (hard, not dismissible) wins
-  // over an onboarding tip (dismissible), and most of the time it's neither.
-  const warn = state.solveError;
-  const tip = warn ? null : activeTip();
-  noticeEl.hidden = !(warn || tip);
+  // One banner, clear precedence: a sync conflict (another tab saved newer work)
+  // outranks a solve alert (hard, not dismissible), which outranks an onboarding
+  // tip (dismissible). Most of the time it's none of them.
+  const sync = state.syncBehind;
+  const warn = !sync && state.solveError;
+  const tip = sync || warn ? null : activeTip();
+  noticeEl.hidden = !(sync || warn || tip);
   noticeEl.classList.toggle("warn", warn);
-  noticeDismissEl.hidden = !tip;
+  noticeEl.classList.toggle("sync", sync);
+  // The Reload action belongs only to the sync conflict; the × dismisses both a
+  // conflict and a tip, so main.ts branches on dataset.action to tell them apart.
+  noticeReloadEl.hidden = !sync;
+  noticeDismissEl.hidden = !(sync || tip);
   if (noticeEl.hidden) {
+    delete noticeDismissEl.dataset.action;
     return;
   }
-  noticeTextEl.textContent = warn
-    ? "Couldn't solve a spline. Try moving its points apart."
-    : (tip?.text ?? "");
+  if (sync) {
+    noticeTextEl.textContent = "This drawing was updated in another tab.";
+    noticeDismissEl.dataset.action = "sync";
+    noticeDismissEl.setAttribute("aria-label", "Keep this tab’s version");
+    delete noticeDismissEl.dataset.tipId;
+    return;
+  }
+  if (warn) {
+    noticeTextEl.textContent =
+      "Couldn't solve a spline. Try moving its points apart.";
+    delete noticeDismissEl.dataset.action;
+    return;
+  }
   if (tip) {
+    noticeTextEl.textContent = tip.text;
+    noticeDismissEl.dataset.action = "tip";
     noticeDismissEl.dataset.tipId = tip.id;
+    noticeDismissEl.setAttribute("aria-label", "Dismiss this tip");
     recordTipShown(tip.id);
   }
 }

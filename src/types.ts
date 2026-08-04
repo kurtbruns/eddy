@@ -287,6 +287,9 @@ export interface AppState {
 
   /** Set each render when any path fails to solve. */
   solveError: boolean;
+
+  /** Another tab saved a newer drawing this tab declined to adopt (has local edits). */
+  syncBehind: boolean;
 }
 
 /**
