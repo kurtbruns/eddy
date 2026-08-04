@@ -133,7 +133,7 @@ The embedded source is the same envelope produced by the codec that writes the l
 
 **Open** and **Import** (the Document section's two buttons) reopen a drawing from a file picker:
 
-- **Accepts** an exported Eddy SVG (the envelope is read from its `<metadata id="eddy-document">`) or a bare JSON envelope (a hand-authored or legacy `.eddy.json`). Both feed the *same* decoder and migration ladder the auto-restore uses, so a file and a localStorage save load identically — including migrating an older schema version forward.
+- **Accepts** an exported Eddy SVG, reading the envelope from its `<metadata id="eddy-document">`. The picker advertises SVG only — the sole format Export writes — but the importer feeds whatever it extracts to the *same* decoder and migration ladder the auto-restore uses, so a bare JSON envelope (hand-authored, or a future JSON export) decodes too, and a file loads identically to a localStorage save, including migrating an older schema version forward.
 - **Open** replaces the current document with the file's paths; **Import** **merges** them (appends the file's paths to the current ones). Both land in **Select** with a clean selection, and each is a single undoable commit — one **⌘/Ctrl+Z** backs the whole thing out. (On an empty document the two are equivalent.)
 - **On failure** a transient banner names the reason: a stray SVG with no embedded source ("no Eddy drawing data"), a non-Eddy file ("this isn't an Eddy drawing"), a file from a newer build ("made in a newer version"), or an unreadable/unmigratable payload. Nothing in the document changes.
 
