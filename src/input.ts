@@ -44,6 +44,10 @@ function eventPos(e: MouseEvent): Vec {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 
+/**
+ * Pointer-down on the canvas: start a pan, or hand off to the active tool's
+ * press handler (which arms a drag / point add / marquee).
+ */
 export function onPointerDown(e: PointerEvent) {
   ui.lastMouse = eventPos(e);
   ui.altHeld = e.altKey;
@@ -150,6 +154,10 @@ function onSelectPointerDown(e: MouseEvent, world: Vec, hit: PointRef | null) {
   state.marquee = { a: { ...world }, b: { ...world }, additive: e.shiftKey };
 }
 
+/**
+ * Pointer-move on the canvas: drive an active pan/marquee/drag, or (when idle)
+ * recompute the hover affordances and cursor.
+ */
 export function onPointerMove(e: PointerEvent) {
   ui.lastMouse = eventPos(e);
   ui.altHeld = e.altKey;
@@ -228,10 +236,12 @@ const sameHover = (a: HoverConnect | null, b: HoverConnect | null): boolean =>
 const samePt = (a: PointRef | null, b: PointRef | null): boolean =>
   a === b || (!!a && !!b && a.path === b.path && a.i === b.i);
 
-// Recompute the Draw hover affordances: which endpoint a click would join/close/
-// switch to (hoverConnect), and — for an endpoint of a path we're not currently
-// drawing — the "draw from here" endpoint (hoverDraw, #3). Depends on ⌥ and
-// "connect by default", so it also runs on ⌥ changes.
+/**
+ * Recompute the Draw hover affordances: which endpoint a click would join/close/
+ * switch to (hoverConnect), and — for an endpoint of a path we're not currently
+ * drawing — the "draw from here" endpoint (hoverDraw). Depends on ⌥ and
+ * "connect by default", so it also runs on ⌥ changes.
+ */
 export function updateHoverConnect() {
   let hover: HoverConnect | null = null;
   let hoverDraw: PointRef | null = null;
@@ -291,6 +301,10 @@ function updateHoverCut() {
   }
 }
 
+/**
+ * Pointer-up on the canvas: finish the in-progress pan/marquee/drag, run a
+ * clean point-click's deferred pen action, and commit any document change.
+ */
 export function onPointerUp(e: PointerEvent) {
   ui.lastMouse = eventPos(e);
   if (ui.isPanning) {
@@ -315,11 +329,12 @@ export function onPointerUp(e: PointerEvent) {
   refreshCursor();
 }
 
-// A canceled pointer stream (touch interrupted, browser gesture takeover, the
-// window losing the pointer) never delivers a pointerup, which would otherwise
-// leave a pan/marquee/drag half-open. Abort the in-progress gesture cleanly. A
-// cancel isn't a click, so the deferred draw action is dropped, not performed;
-// any point add/move already applied is committed (a no-op if nothing changed).
+/**
+ * Abort an in-progress gesture cleanly when the pointer stream is canceled
+ * (touch interrupted, browser gesture takeover, window losing the pointer) and
+ * no pointerup will arrive. The cancel isn't a click, so a deferred draw action
+ * is dropped; any point add/move already applied is committed.
+ */
 export function onPointerCancel(e: PointerEvent) {
   const wasDragging = !!state.dragging;
   ui.isPanning = false;
@@ -338,7 +353,9 @@ export function onPointerCancel(e: PointerEvent) {
   render();
 }
 
-// Double-click a point (Select tool) to select its whole path (#5).
+/**
+ * Double-click a point (Select tool) to select its whole path.
+ */
 export function onDblClick(e: MouseEvent) {
   if (state.tool !== "select") return;
   const pos = eventPos(e);
@@ -380,7 +397,9 @@ function finishMarquee() {
   render();
 }
 
-// Wheel: pan by default; zoom (about the cursor) with ctrl/cmd or a pinch.
+/**
+ * Wheel: pan by default; zoom about the cursor with ctrl/cmd or a pinch.
+ */
 export function onWheel(e: WheelEvent) {
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) {
@@ -393,6 +412,10 @@ export function onWheel(e: WheelEvent) {
   }
 }
 
+/**
+ * Keydown shortcuts: ⌥ affordances, undo/redo, select-all, tool switches,
+ * Escape, delete, and 1–3 to set the point type.
+ */
 export function onKeyDown(e: KeyboardEvent) {
   if (e.key === "Alt") {
     ui.altHeld = true;
@@ -455,6 +478,9 @@ export function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+/**
+ * Keyup: release the space (pan) and ⌥ modifiers, refreshing affordances.
+ */
 export function onKeyUp(e: KeyboardEvent) {
   if (e.key === " ") {
     ui.spaceHeld = false;
@@ -467,7 +493,10 @@ export function onKeyUp(e: KeyboardEvent) {
   }
 }
 
-// A held modifier can get stuck if focus leaves mid-press (e.g. ⌥-Tab).
+/**
+ * Clear held modifiers on window blur — a modifier can otherwise get stuck if
+ * focus leaves mid-press (e.g. ⌥-Tab).
+ */
 export function onBlur() {
   if (ui.spaceHeld || ui.altHeld) {
     ui.spaceHeld = false;

@@ -3,62 +3,98 @@
 // is an ordered list of them plus a `closed` flag. These are the shapes the
 // history snapshots and localStorage payload round-trip through JSON.
 
-// The three knot types Eddy exposes (a strict subset of spiro's wider union).
+/**
+ * The three knot types Eddy exposes (a strict subset of spiro's wider union).
+ */
 export type PointType = "corner" | "g2" | "g4";
 
-// A bare world/screen coordinate, with no knot type — used for geometry.
+/**
+ * A bare world/screen coordinate, with no knot type — used for geometry.
+ */
 export interface Vec {
   x: number;
   y: number;
 }
 
+/**
+ * A control point: a coordinate plus its knot type.
+ */
 export interface Point extends Vec {
   type: PointType;
 }
 
+/**
+ * A single spline: an ordered list of points and whether it forms a loop.
+ */
 export interface Path {
   points: Point[];
   closed: boolean;
 }
 
+/**
+ * The pan/zoom transform mapping world coordinates to screen pixels.
+ */
 export interface View {
   x: number;
   y: number;
   scale: number;
 }
 
+/**
+ * The active editing tool: Draw creates/extends paths, Select edits points.
+ */
 export type Tool = "draw" | "select";
+/**
+ * Which end of the active path new points extend from.
+ */
 export type DrawEnd = "start" | "end";
 
-// A reference into the document: point `i` of `path`. The selection, the drag
-// target, and the draw anchor are all expressed as these.
+/**
+ * A reference into the document: point `i` of `path`. The selection, the drag
+ * target, and the draw anchor are all expressed as these.
+ */
 export interface PointRef {
   path: Path;
   i: number;
 }
 
-// What clicking a free endpoint would do while drawing (see endpointRole).
+/**
+ * What clicking a free endpoint would do while drawing (see endpointRole).
+ */
 export type EndpointKind = "close" | "switch" | "connect" | "drawFrom";
+/**
+ * A hovered endpoint plus the action a click on it would take.
+ */
 export interface HoverConnect extends PointRef {
   kind: EndpointKind;
 }
 
-// A rubber-band selection rectangle, in world space. `additive` = shift-drag.
+/**
+ * A rubber-band selection rectangle, in world space. `additive` = shift-drag.
+ */
 export interface Marquee {
   a: Vec;
   b: Vec;
   additive?: boolean;
 }
 
+/**
+ * The severity of a banner message, worst-first in precedence.
+ */
 export type NoticeKind = "hint" | "warn" | "error";
+/**
+ * A message shown in the top-center banner.
+ */
 export interface Notice {
   text: string;
   kind: NoticeKind;
 }
 
-// Solved bezier geometry. spiro emits lines and cubics for us; a strand mirrors
-// spiro's own Arc union (line/quad/cubic) plus `seg` — the index of the control
-// point its segment starts from, so a curve hit maps back to an insertion index.
+/**
+ * Solved bezier geometry. spiro emits lines and cubics for us; a strand mirrors
+ * spiro's own Arc union (line/quad/cubic) plus `seg` — the index of the control
+ * point its segment starts from, so a curve hit maps back to an insertion index.
+ */
 export interface LineStrand {
   order: 1;
   start: Vec;
@@ -80,8 +116,14 @@ export interface CubicStrand {
   end: Vec;
   seg: number;
 }
+/**
+ * One solved bezier segment: a line, quadratic, or cubic.
+ */
 export type Strand = LineStrand | QuadStrand | CubicStrand;
 
+/**
+ * An axis-aligned bounding box in world space.
+ */
 export interface Bounds {
   minx: number;
   maxx: number;
@@ -89,8 +131,10 @@ export interface Bounds {
   maxy: number;
 }
 
-// Where a curve hit lands: the closest curve point to a screen position, with
-// the insertion index and the segment a cut would remove.
+/**
+ * Where a curve hit lands: the closest curve point to a screen position, with
+ * the insertion index and the segment a cut would remove.
+ */
 export interface CurveHit {
   d: number;
   path: Path;
@@ -99,43 +143,62 @@ export interface CurveHit {
   world: Vec;
 }
 
-// A point pressed in Draw whose click action is deferred to pointerup.
+/**
+ * A point pressed in Draw whose click action is deferred to pointerup.
+ */
 export interface DrawPress extends PointRef {
   isEndpoint: boolean;
 }
 
-// A segment reference: the edge leaving control point `seg` of `path`.
+/**
+ * A segment reference: the edge leaving control point `seg` of `path`.
+ */
 export interface CutRef {
   path: Path;
   seg: number;
 }
 
-// One undo/redo entry: a JSON snapshot of the paths plus the draw anchor as it
-// was, so undo/redo restore where you were drawing (see docs/SPEC.md §9).
+/**
+ * One undo/redo entry: a JSON snapshot of the paths plus the draw anchor as it
+ * was, so undo/redo restore where you were drawing (see docs/SPEC.md §9).
+ */
 export interface HistoryEntry {
   snap: string;
   activeIdx: number;
   drawEnd: DrawEnd;
 }
 
-// The persisted document is a versioned envelope (issue #16): the bare paths
-// wrapped in `{ version, paths }` so a future schema change can migrate an old
-// save instead of discarding it. A migration maps one version's paths forward.
+/**
+ * The persisted document is a versioned envelope: the bare paths wrapped in
+ * `{ version, paths }` so a future schema change can migrate an old save
+ * instead of discarding it.
+ */
 export type PersistedDoc = Path[];
+/**
+ * A migration mapping one schema version's paths forward to the next.
+ */
 export type Migration = (paths: Path[]) => Path[];
 
-// A single onboarding tip in the top-center banner (issue #38): shown while its
-// `when` predicate holds, until dismissed or auto-retired.
+/**
+ * A single onboarding tip in the top-center banner: shown while its `when`
+ * predicate holds, until dismissed or auto-retired.
+ */
 export interface Tip {
   id: string;
   text: string;
   when: () => boolean;
 }
 
-// One entry in the build-time third-party license manifest (issue #27).
+/**
+ * One license-text block in the build-time third-party license manifest.
+ */
 export interface LicenseText {
   text: string;
 }
+/**
+ * One dependency (or Eddy itself) in the license manifest: its metadata plus
+ * any bundled license texts.
+ */
 export interface LicenseEntry {
   name?: string;
   version?: string;
@@ -145,38 +208,87 @@ export interface LicenseEntry {
   repository?: string;
   texts?: LicenseText[];
 }
+/**
+ * The parsed third-party license manifest fetched by the attribution modal.
+ */
 export interface LicenseData {
   app?: LicenseEntry;
   thirdParty?: LicenseEntry[];
 }
 
+/**
+ * The mutable app-state singleton (see `state` in state.ts). Holds the document
+ * plus all the transient editing state that isn't part of undo/redo.
+ */
 export interface AppState {
+  /** The document: an ordered list of splines. */
   paths: Path[];
+
+  /** Active tool. Transient, like the view. */
   tool: Tool;
+
+  /** Path that empty-clicks append to (null = start a new one). */
   activePath: Path | null;
+
+  /** Which end of the active path new points extend from. */
   drawEnd: DrawEnd;
+
+  /** The set of selected points (Select tool). */
   selection: PointRef[];
+
+  /** Knot type given to newly drawn points (the Pen brush). */
   activeType: PointType;
+
+  /** Whether to draw each path's control polygon. */
   showPolygon: boolean;
+
+  /** Clicking a free endpoint closes/joins; ⌥ draws from it instead. */
   connectByDefault: boolean;
+
+  /** The point being dragged, or null. */
   dragging: PointRef | null;
+
+  /** World-space rubber-band rect while shift-dragging, or null. */
   marquee: Marquee | null;
+
+  /** Endpoint a click would join/close/switch to. */
   hoverConnect: HoverConnect | null;
+
+  /** Endpoint a Draw-click would start/resume drawing from. */
   hoverDraw: PointRef | null;
+
+  /** The segment a ⌥-click would cut out. */
   hoverCut: CutRef | null;
+
+  /** The banner message shown in the canvas corner. */
   notice: Notice | null;
+
+  /** Set each render when any path fails to solve. */
   solveError: boolean;
 }
 
-// The transient input flags that cross module boundaries. Kept on one mutable
-// object because ES-module bindings are read-only to importers — a plain
-// exported `let` couldn't be reassigned from another module, but an object's
-// properties can be mutated from anywhere that imports it.
+/**
+ * The transient input flags that cross module boundaries. Kept on one mutable
+ * object because ES-module bindings are read-only to importers — a plain
+ * exported `let` couldn't be reassigned from another module, but an object's
+ * properties can be mutated from anywhere that imports it.
+ */
 export interface UiState {
+  /** A space/middle-button pan drag is in progress. */
   isPanning: boolean;
+
+  /** The space bar is held (arms panning). */
   spaceHeld: boolean;
-  altHeld: boolean; // ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint
-  isMarquee: boolean; // a shift-drag rubber-band selection is in progress
-  hoverType: PointType | null; // point-type segment currently hovered, for its description preview
+
+  /** ⌥/Alt — flips close ⇄ draw-from-this-end on the opposite endpoint. */
+  altHeld: boolean;
+
+  /** A shift-drag rubber-band selection is in progress. */
+  isMarquee: boolean;
+
+  /** Point-type segment currently hovered, for its description preview. */
+  hoverType: PointType | null;
+
+  /** Last known pointer position, in screen (CSS) pixels. */
   lastMouse: Vec;
 }

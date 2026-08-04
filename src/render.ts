@@ -17,7 +17,6 @@ import {
   noticeTextEl,
   zoomLabel,
 } from "./dom";
-import { activeTip, recordTipShown } from "./persistence";
 import { curveHit, hitTest, pointBounds, solvePath } from "./solve";
 import {
   allPoints,
@@ -34,6 +33,7 @@ import {
   ui,
   view,
 } from "./state";
+import { activeTip, recordTipShown } from "./tips";
 import type { DrawEnd, Path, PointType, Strand, Vec } from "./types";
 
 // Colour for a knot type, read live from CSS so it tracks the active theme.
@@ -68,9 +68,11 @@ function resize() {
   render();
 }
 
-// Track the canvas's real size, and run `onFirstLayout` once it first has one.
-// In Vite dev the first layout happens *after* modules run (CSS is injected via
-// JS), so the canvas has no size at import time — this is how boot waits for it.
+/**
+ * Track the canvas's real size, running `onFirstLayout` once it first has one.
+ * In Vite dev the first layout happens *after* modules run (CSS is injected via
+ * JS), so the canvas has no size at import time — this is how boot waits for it.
+ */
 export function observeCanvasSize(onFirstLayout: () => void) {
   let didInit = false;
   new ResizeObserver(() => {
@@ -83,6 +85,11 @@ export function observeCanvasSize(onFirstLayout: () => void) {
   }).observe(canvas);
 }
 
+/**
+ * Repaint the whole canvas — grid, curves, control points, and hover previews —
+ * and reflect the current state back into the toolbar/status DOM. The single
+ * entry point every mutation calls to make its change visible.
+ */
 export function render() {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -179,7 +186,7 @@ function drawMarquee() {
   ctx.setLineDash([]);
 }
 
-// Preview for a "draw from this endpoint" hover (#3): a ring on the endpoint plus
+// Preview for a "draw from this endpoint" hover: a ring on the endpoint plus
 // the continuation arrow, the same affordance used when switching draw ends.
 function drawDrawFromPreview() {
   if (!state.hoverDraw) return;
@@ -415,7 +422,9 @@ function drawCutPreview() {
 
 /* ------------------------------ View ------------------------------ */
 
-// Zoom about a screen point, keeping the world point under it fixed.
+/**
+ * Zoom about a screen point by `factor`, keeping the world point under it fixed.
+ */
 export function zoomAt(sx: number, sy: number, factor: number) {
   const before = screenToWorld(sx, sy);
   view.scale = clamp(view.scale * factor, MIN_SCALE, MAX_SCALE);
@@ -424,7 +433,9 @@ export function zoomAt(sx: number, sy: number, factor: number) {
   render();
 }
 
-// Reset to 100% and centre all content (or the origin when empty).
+/**
+ * Reset to 100% zoom and centre all content (or the origin when empty).
+ */
 export function resetView() {
   view.scale = 1;
   const pts = allPoints();
@@ -462,6 +473,10 @@ function cursorFor(screen: Vec): string {
   if (curveHit(screen)) return ui.altHeld ? "cut" : "insert";
   return "pen";
 }
+/**
+ * Update the canvas cursor to reflect what a click would do at the last mouse
+ * position (pen/insert/cut/trash/select/grab). A no-op when it's unchanged.
+ */
 export function refreshCursor() {
   const name = cursorFor(ui.lastMouse);
   if (name === currentCursor) return;
@@ -545,6 +560,10 @@ function updatePathControls() {
   }
 }
 
+/**
+ * Refresh the top-center banner: a hard solve alert, else the active
+ * onboarding tip, else hidden.
+ */
 export function updateNotice() {
   // One banner, clear precedence: a solve alert (hard, not dismissible) wins
   // over an onboarding tip (dismissible), and most of the time it's neither.

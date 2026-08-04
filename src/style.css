@@ -592,7 +592,7 @@ footer .build:empty {
   border-color: color-mix(in srgb, var(--warn) 35%, transparent);
 }
 
-/* Licenses & attribution modal (issue #27). Native <dialog> — focus trap, Esc,
+/* Licenses & attribution modal. Native <dialog> — focus trap, Esc,
    and inertness come for free; we only style the box and backdrop. */
 .license-dialog {
   width: min(640px, calc(100vw - 32px));

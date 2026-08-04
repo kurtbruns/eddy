@@ -3,12 +3,20 @@
 // `getElementById` runs at module-eval, which is safe because the app's
 // <script type="module"> is deferred — the document is fully parsed first.
 
-// Typed element lookup. Every id here is present in index.html, so a missing
-// element is a programming error, not a runtime case to branch on.
-export const byId = <T extends HTMLElement>(id: string): T =>
-  document.getElementById(id) as T;
+/**
+ * Typed `getElementById`. Every id here is present in index.html, so a missing
+ * element is a programming error — fail fast with a clear message rather than
+ * handing back a null typed as a live element that crashes later on first use.
+ */
+export const byId = <T extends HTMLElement>(id: string): T => {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing #${id} in index.html`);
+  return el as T;
+};
 
-// A CSS custom property, read live so canvas colours track the active theme.
+/**
+ * A CSS custom property's value, read live so canvas colours track the theme.
+ */
 export function getVar(name: string): string {
   return getComputedStyle(document.documentElement)
     .getPropertyValue(name)
