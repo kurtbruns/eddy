@@ -7,8 +7,8 @@ import { spiroToBezierOnContext } from "spiro";
 import { state, view, worldToScreen } from "./state";
 import type { Bounds, CurveHit, Point, PointRef, Strand, Vec } from "./types";
 
-export const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
-export const INSERT_THRESHOLD = 9; // screen px each side of the line; a point still wins
+const HIT_RADIUS = 9; // screen px, for selecting/dragging a point
+const INSERT_THRESHOLD = 9; // screen px each side of the line; a point still wins
 // near the line because hitTest is checked before curveHit in the cursor/click paths.
 
 const isFinitePt = (p: Vec | null | undefined): boolean =>
@@ -21,13 +21,13 @@ const strandOk = (s: Strand): boolean =>
   (!("c1" in s) || isFinitePt(s.c1)) &&
   (!("c2" in s) || isFinitePt(s.c2));
 
-// Solve one path into bezier strands. { strands, error } — error is true when
-// spiro can't converge (e.g. coincident points produce NaN control points).
-//
-// Each strand is tagged with `seg`, the index of the control point its segment
-// starts from — spiro adaptively subdivides a segment into several strands, so
-// this is how a curve hit maps back to an insertion index (`seg + 1`). It comes
-// from a per-knot `af` callback that spiro fires as the output reaches each knot.
+/**
+ * Solve one path into bezier strands. `error` is true when spiro can't converge
+ * (e.g. coincident points produce NaN control points). Each strand is tagged
+ * with `seg` — the index of the control point its segment starts from — so a
+ * curve hit maps back to an insertion index, even though spiro adaptively
+ * subdivides one segment into several strands.
+ */
 export function solvePath(
   points: Point[],
   closed: boolean,
@@ -85,7 +85,7 @@ export function solvePath(
 }
 
 // Sample a strand into world-space polyline edges for distance testing.
-export function strandEdges(s: Strand): [Vec, Vec][] {
+function strandEdges(s: Strand): [Vec, Vec][] {
   if (s.order === 1) return [[s.start, s.end]];
   const N = 14;
   const pts: Vec[] = [];
@@ -94,7 +94,8 @@ export function strandEdges(s: Strand): [Vec, Vec][] {
   for (let k = 0; k < N; k++) edges.push([pts[k], pts[k + 1]]);
   return edges;
 }
-export function strandAt(s: Strand, t: number): Vec {
+// Point on a strand at parameter t ∈ [0,1] (de Casteljau for curves, lerp for lines).
+function strandAt(s: Strand, t: number): Vec {
   const u = 1 - t;
   if (s.order === 3) {
     const a = u * u * u,
@@ -134,6 +135,9 @@ function projToSeg(p: Vec, a: Vec, b: Vec): { d: number; t: number } {
   return { d: Math.hypot(p.x - (a.x + t * abx), p.y - (a.y + t * aby)), t };
 }
 
+/**
+ * Axis-aligned bounding box of a set of points.
+ */
 export function pointBounds(pts: readonly Vec[]): Bounds {
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
@@ -145,8 +149,10 @@ export function pointBounds(pts: readonly Vec[]): Bounds {
   };
 }
 
-// The point under a *world* position, within a screen-space radius. Searches
-// paths top-most first. Returns { path, i } or null.
+/**
+ * The control point under a *world* position, within a screen-space radius, or
+ * null. Searches paths top-most first so the visually front point wins.
+ */
 export function hitTest(world: Vec): PointRef | null {
   const r = HIT_RADIUS / view.scale;
   for (let p = state.paths.length - 1; p >= 0; p--) {
@@ -159,9 +165,11 @@ export function hitTest(world: Vec): PointRef | null {
   return null;
 }
 
-// The closest point on any curve to a screen position, if within threshold.
-// Returns { path, seg, index, world } — where a click would insert a control
-// point (`index`) or ⌥-click would cut (the segment leaving control point `seg`).
+/**
+ * The closest point on any curve to a screen position, if within threshold, or
+ * null. The result carries where a click would insert a control point (`index`)
+ * and which segment a ⌥-click would cut (`seg`).
+ */
 export function curveHit(screen: Vec): CurveHit | null {
   let best: CurveHit | null = null;
   for (const path of state.paths) {

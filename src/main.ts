@@ -1,17 +1,16 @@
-/* ------------------------------------------------------------------ *
- * Eddy, an interactive Spiro-curve editor. — entry point.
- *
- * The document is a list of *paths*, each { points: [{x,y,type}], closed }.
- * Points live in world coordinates; a view transform { x, y, scale } maps
- * world -> screen so the canvas can be panned and zoomed. One path is
- * "active": empty-canvas clicks append points to it. Each path is solved
- * independently by spiro into bezier "strands".
- *
- * The editor is split into modules (types, dom, state, solve, render,
- * history, persistence, commands, input). This file owns *only* the
- * side effects — every addEventListener, the ResizeObserver, and the boot —
- * so module load order stays free of surprises.
- * ------------------------------------------------------------------ */
+/* ------------------------------- Main ----------------------------- */
+// Eddy, an interactive Spiro-curve editor — the entry point.
+//
+// The document is a list of *paths*, each { points: [{x,y,type}], closed }.
+// Points live in world coordinates; a view transform { x, y, scale } maps
+// world -> screen so the canvas can be panned and zoomed. One path is "active":
+// empty-canvas clicks append points to it. Each path is solved independently by
+// spiro into bezier "strands".
+//
+// The editor is split into modules (types, dom, state, solve, render, history,
+// storage, tips, persistence, commands, input). This file owns *only* the side
+// effects — every addEventListener, the ResizeObserver, and the boot — so module
+// load order stays free of surprises.
 
 import "./style.css";
 import {
@@ -44,16 +43,7 @@ import {
   onWheel,
   updateHoverConnect,
 } from "./input";
-import {
-  countedTips,
-  dismissedTips,
-  persistDismissedTips,
-  restoreSaved,
-  retiredTips,
-  saveJSON,
-  TIP_SHOWS_KEY,
-  tipShows,
-} from "./persistence";
+import { restoreSaved } from "./persistence";
 import {
   observeCanvasSize,
   refreshCursor,
@@ -63,6 +53,7 @@ import {
   zoomAt,
 } from "./render";
 import { state, TYPE_DESC, ui } from "./state";
+import { dismissTip, resetTips } from "./tips";
 import type { LicenseData, LicenseEntry, PointType, Tool } from "./types";
 
 /* -------------------------- Canvas events ------------------------- */
@@ -93,8 +84,9 @@ const typeDescEl = byId("type-desc");
 const closestButton = (e: Event): HTMLButtonElement | null =>
   (e.target as HTMLElement | null)?.closest("button") ?? null;
 typeButtons.addEventListener("click", (e) => {
+  // setType validates the string against POINT_TYPES, so no cast is needed here.
   const t = closestButton(e);
-  if (t) setType(t.dataset.type as PointType);
+  if (t?.dataset.type) setType(t.dataset.type);
 });
 // Hovering a segment previews that type's description without committing;
 // leaving the control restores the active type's description.
@@ -144,22 +136,15 @@ zoomLabel.addEventListener("click", resetView);
 noticeDismissEl.addEventListener("click", () => {
   const id = noticeDismissEl.dataset.tipId;
   if (!id) return;
-  dismissedTips.add(id);
-  persistDismissedTips();
+  dismissTip(id);
   updateNotice();
 });
 byId("reset-tips").addEventListener("click", () => {
-  dismissedTips.clear();
-  persistDismissedTips();
-  // Bring auto-retired tips back too: wipe the counts and this session's state.
-  for (const id of Object.keys(tipShows)) delete tipShows[id];
-  retiredTips.clear();
-  countedTips.clear();
-  saveJSON(TIP_SHOWS_KEY, tipShows);
+  resetTips();
   updateNotice();
 });
 
-// Build stamp (issue #17). __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
+// Build stamp. __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
 // in at build time by Vite's `define` (see vite.config.js). Rendered into the
 // sidebar footer so a bug report can quote the exact deployed build; the full
 // build time rides along in the title tooltip.
@@ -169,7 +154,7 @@ if (buildEl) {
   buildEl.title = `Eddy v${__APP_VERSION__} (${__GIT_SHA__}) — built ${__BUILD_TIME__}`;
 }
 
-// Licenses & attribution modal (issue #27). Eddy's own MIT terms plus the
+// Licenses & attribution modal. Eddy's own MIT terms plus the
 // copyright + full license text of every third-party dependency bundled into
 // the shipped JS. The list is generated at build time from the real module
 // graph (see vite-plugin-licenses.js) and fetched lazily the first time the

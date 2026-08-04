@@ -33,19 +33,22 @@ There is a linter and type-checker but **no test suite**.
 ## Architecture
 
 The editor is **TypeScript under `strict`** (`tsconfig.json`), split into focused
-ES modules under `src/`. Load order flows one way from leaves to the entry, but
-every cross-module reference happens *inside a function body* at call time, so
-the runtime cycles (render↔state, input→commands→history→render) are safe.
+ES modules under `src/`. Load order flows one way from leaves (`types`, `dom`,
+`storage`) to the entry (`main`). One import cycle remains — `history`↔
+`persistence`, via `commit`/`persist` — and it's safe because every cross-module
+reference happens *inside a function body* at call time, never at module eval.
 
 | Module | Owns |
 |---|---|
 | `types.ts` | All domain/geometry types (runtime-erased). |
 | `dom.ts` | The element handles + `byId()` / `getVar()` / `ctx`. |
+| `storage.ts` | The two guarded localStorage JSON helpers (`loadJSON` / `saveJSON`). A leaf. |
 | `state.ts` | The `state` / `view` / `ui` singletons, coord math (`screenToWorld`), the selection set, and the draw-semantics queries (`drawAnchor`, `endpointRole`). |
+| `tips.ts` | The onboarding-tips system (`activeTip`, `recordTipShown`, `dismissTip`, `resetTips`) + its localStorage bookkeeping. |
 | `solve.ts` | The spiro interop boundary (`solvePath`) + hit-testing/geometry (`hitTest`, `curveHit`, strand sampling). |
 | `render.ts` | `render()` and its `draw*`/`update*` helpers, the cursor, view ops (`zoomAt`/`resetView`), `resize`. |
 | `history.ts` | Snapshot undo/redo (`commit`, `undo`, `redo`). |
-| `persistence.ts` | The versioned localStorage envelope + the onboarding-tips system. |
+| `persistence.ts` | The versioned localStorage envelope for the auto-saved drawing (`persist`, `restoreSaved`, migrations). |
 | `commands.ts` | The document-mutating actions (connect/close/cut/retype/delete/setTool) + SVG export. |
 | `input.ts` | The pointer/keyboard/wheel handler functions + hover computation. |
 | `main.ts` | Thin entry: **every** `addEventListener`, the `ResizeObserver`, the build stamp, and the license modal. |
@@ -107,8 +110,11 @@ Unreadable / newer-than-known / unmigratable saves are stashed under
 clobber a returning user's work. The schema version (document shape) is distinct
 from the build-time app version / git SHA shown in the footer.
 
-Onboarding **tips** persist their own keys (`eddy:dismissedTips`,
-`eddy:tipShows`) via the same guarded JSON helpers.
+Onboarding **tips** live in `src/tips.ts` and persist their own keys
+(`eddy:dismissedTips`, `eddy:tipShows`) via the guarded JSON helpers in
+`src/storage.ts`. `render` reads the active tip; `main` wires the ×/reset
+buttons to `dismissTip` / `resetTips` — no module reaches into the tip
+bookkeeping directly.
 
 ## Point types
 
@@ -139,3 +145,27 @@ visible to users (it's the user-facing subset of the spec).
   Keep top-level side effects (event listeners, observers) in `main.ts`.
 - The Vite config bridges Claude Code's preview `autoPort` (`.claude/launch.json`)
   into Vite via the `PORT` env var — don't add a hardcoded `--port` flag.
+
+## Comment & doc style
+
+Assume an agent, or you later, reads these files cold. Comments earn their place
+— they explain **why** (rationale, tradeoffs, edge cases), not what the code
+plainly says. Be concise and high-signal; don't tack a comment on something
+self-evident just to have one.
+
+- **Every module** opens with a `/* ---- Title ---- */` rule and a `//` paragraph
+  naming its responsibility.
+- **JSDoc (`/** … */`) goes on exported functions and types that genuinely earn
+  a hover** — non-obvious behavior, a core concept, a nuance a caller needs.
+  Skip it on self-evident one-liners (`clearSelection`, `clamp`) and on trivial
+  constants; a plain `//` or nothing is right there. **No `@param`/`@returns`** —
+  `strict` TypeScript already renders the signature.
+- **Declaration JSDoc always uses the expanded block form** — `/**`, ` * text`,
+  and ` */` each on their own line, even a one-line summary. **Interface property
+  docs stay on a single line**, with a blank line separating fields.
+- Use `/**` only directly above a declaration (that's what shows on hover); `//`
+  for in-body and internal (non-exported) rationale.
+- **Write forward-looking. No ephemeral references** — no issue numbers, PR
+  numbers, or scope/stage labels; they rot and tell a cold reader nothing about
+  *why*. State the rationale inline and self-contained; when pointing outward,
+  point to a durable doc (`docs/SPEC.md §N`), never a tracker.

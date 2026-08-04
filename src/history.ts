@@ -14,7 +14,10 @@ let histIndex = -1;
 
 const snapshot = (): string => JSON.stringify(state.paths);
 
-// Record the current state as a new history entry (no-op if the paths are unchanged).
+/**
+ * Record the current paths as a new history entry and auto-save; a no-op if
+ * the paths are unchanged since the last commit.
+ */
 export function commit() {
   const snap = snapshot();
   if (histIndex >= 0 && history[histIndex].snap === snap) return;
