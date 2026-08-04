@@ -36,6 +36,7 @@ export const state: AppState = {
   hoverCut: null,
   notice: null,
   solveError: false,
+  syncBehind: false,
 };
 
 // Transient input flags that cross module boundaries (not part of the document

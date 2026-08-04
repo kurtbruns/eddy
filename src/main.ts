@@ -26,6 +26,7 @@ import {
   connectDefaultToggle,
   drawEndBtn,
   noticeDismissEl,
+  noticeReloadEl,
   redoBtn,
   undoBtn,
   zoomLabel,
@@ -43,7 +44,12 @@ import {
   onWheel,
   updateHoverConnect,
 } from "./input";
-import { restoreSaved } from "./persistence";
+import {
+  dismissSyncNotice,
+  restoreSaved,
+  syncFromStorage,
+  syncOnFocus,
+} from "./persistence";
 import {
   observeCanvasSize,
   refreshCursor,
@@ -68,6 +74,20 @@ canvas.addEventListener("wheel", onWheel, { passive: false });
 window.addEventListener("keydown", onKeyDown);
 window.addEventListener("keyup", onKeyUp);
 window.addEventListener("blur", onBlur);
+
+// Keep same-origin tabs consistent. Two triggers cover the shared drawing:
+//  - `storage` fires live in other open tabs on each autosave;
+//  - focus / becoming visible catches a backgrounded tab up on return, since a
+//    storage event only reaches tabs that were open when the write happened.
+// Both reconcile: adopt the newer save when this tab is clean, otherwise surface
+// a conflict (see persistence.ts) rather than clobber local edits.
+window.addEventListener("storage", syncFromStorage);
+window.addEventListener("focus", syncOnFocus);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    syncOnFocus();
+  }
+});
 
 // Re-render when the OS switches between light and dark so the canvas (which
 // reads its colours from CSS variables) picks up the new theme immediately.
@@ -141,7 +161,14 @@ zoomLabel.addEventListener("click", resetView);
 // The tip banner's × retires that tip for good; "Reset tips" (in the How-to-use
 // panel) brings them all back. Both just re-render the banner from the updated
 // dismissed-set — no full redraw needed, since the drawing itself is unchanged.
+// The banner's × does double duty (see updateNotice): dismiss a cross-tab sync
+// conflict, or retire an onboarding tip. dataset.action says which is showing.
 noticeDismissEl.addEventListener("click", () => {
+  if (noticeDismissEl.dataset.action === "sync") {
+    dismissSyncNotice();
+    updateNotice();
+    return;
+  }
   const id = noticeDismissEl.dataset.tipId;
   if (!id) {
     return;
@@ -149,6 +176,9 @@ noticeDismissEl.addEventListener("click", () => {
   dismissTip(id);
   updateNotice();
 });
+// Reload to adopt the other tab's version of the drawing. A plain reload re-runs
+// restoreSaved, which loads whatever is now in localStorage — the newer save.
+noticeReloadEl.addEventListener("click", () => location.reload());
 byId("reset-tips").addEventListener("click", () => {
   resetTips();
   updateNotice();
