@@ -202,6 +202,16 @@ export type DecodeResult =
   | { ok: false; reason: DecodeReason };
 
 /**
+ * A transient banner message — the immediate feedback for a one-off action like
+ * an import, shown briefly and then auto-cleared. `info` reports success (a calm
+ * accent tint), `error` a failure (a solid alert fill).
+ */
+export interface Flash {
+  text: string;
+  tone: "info" | "error";
+}
+
+/**
  * A single onboarding tip in the top-center banner: shown while its `when`
  * predicate holds, until dismissed or auto-retired.
  */
@@ -293,6 +303,9 @@ export interface AppState {
 
   /** Another tab saved a newer drawing this tab declined to adopt (has local edits). */
   syncBehind: boolean;
+
+  /** A transient banner message (import result), shown briefly above all else. */
+  flash: Flash | null;
 }
 
 /**

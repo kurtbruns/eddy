@@ -37,6 +37,7 @@ export const state: AppState = {
   notice: null,
   solveError: false,
   syncBehind: false,
+  flash: null,
 };
 
 // Transient input flags that cross module boundaries (not part of the document

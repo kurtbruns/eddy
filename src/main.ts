@@ -16,6 +16,7 @@ import "./style.css";
 import {
   deleteSelected,
   exportSvg,
+  importFile,
   setDrawEnd,
   setTool,
   setType,
@@ -50,6 +51,7 @@ import {
   syncFromStorage,
 } from "./persistence";
 import {
+  dismissFlash,
   observeCanvasSize,
   refreshCursor,
   render,
@@ -139,6 +141,27 @@ byId("tool-seg").addEventListener("click", (e) => {
 byId("delete-btn").addEventListener("click", deleteSelected);
 byId("export-btn").addEventListener("click", exportSvg);
 
+// Open and Import both open the same hidden file picker; which button was
+// clicked sets what happens to the chosen file — Open replaces the document,
+// Import merges (appends) its paths. The mode is captured at click time and
+// held, since the native picker blocks until a file comes back. Resetting
+// `.value` first lets the same file be picked twice in a row.
+const importInput = byId<HTMLInputElement>("import-input");
+let importMerge = false;
+const pickFile = (merge: boolean) => {
+  importMerge = merge;
+  importInput.value = "";
+  importInput.click();
+};
+byId("open-btn").addEventListener("click", () => pickFile(false));
+byId("import-btn").addEventListener("click", () => pickFile(true));
+importInput.addEventListener("change", () => {
+  const file = importInput.files?.[0];
+  if (file) {
+    importFile(file, importMerge);
+  }
+});
+
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
 byId("zoom-in").addEventListener("click", () =>
@@ -155,6 +178,10 @@ zoomLabel.addEventListener("click", resetView);
 // The banner's × does double duty (see updateNotice): dismiss a cross-tab sync
 // conflict, or retire an onboarding tip. dataset.action says which is showing.
 noticeDismissEl.addEventListener("click", () => {
+  if (noticeDismissEl.dataset.action === "flash") {
+    dismissFlash();
+    return;
+  }
   if (noticeDismissEl.dataset.action === "sync") {
     dismissSyncNotice();
     updateNotice();
