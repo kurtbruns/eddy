@@ -34,8 +34,12 @@ import type {
  * selection state so a gesture is never inherited across the mode change.
  */
 export function setTool(tool: string) {
-  if (tool !== "draw" && tool !== "select") return;
-  if (tool === state.tool) return;
+  if (tool !== "draw" && tool !== "select") {
+    return;
+  }
+  if (tool === state.tool) {
+    return;
+  }
   if (tool === "select") {
     // Open Select with a clean slate. A selection is a deliberate pick, so
     // entering Select shouldn't fabricate one from where the pen happened to be.
@@ -75,11 +79,15 @@ export function setTool(tool: string) {
 export function drawClickAction(hit: PointRef) {
   const role = endpointRole(hit);
   if (role) {
-    if (role.kind === "close") closeActive();
-    else if (role.kind === "switch") setDrawEnd(hit.i === 0 ? "start" : "end");
-    else if (role.kind === "drawFrom")
+    if (role.kind === "close") {
+      closeActive();
+    } else if (role.kind === "switch") {
+      setDrawEnd(hit.i === 0 ? "start" : "end");
+    } else if (role.kind === "drawFrom") {
       drawFromEndpoint(hit); // ⌥: draw from it, don't join
-    else connectTo(hit);
+    } else {
+      connectTo(hit);
+    }
     return;
   }
   // ⌥-click deletes an interior point or the point you're drawing from (the
@@ -127,7 +135,9 @@ function drawFromEndpoint(hit: PointRef) {
  * and clear the selection — Escape's "nothing in progress" reset.
  */
 export function stopDrawing() {
-  if (!state.activePath && state.selection.length === 0) return;
+  if (!state.activePath && state.selection.length === 0) {
+    return;
+  }
   state.activePath = null;
   state.drawEnd = "end";
   clearSelection();
@@ -143,7 +153,9 @@ export function stopDrawing() {
 // spliced on; its far endpoint becomes the merged spline's new drawing end.
 function connectTo(hit: PointRef) {
   const active = state.activePath;
-  if (!active) return;
+  if (!active) {
+    return;
+  }
   const other = hit.path;
   const clickedHead = hit.i === 0;
   if (state.drawEnd === "end") {
@@ -168,7 +180,9 @@ function connectTo(hit: PointRef) {
 
 // Close the active spline into a loop by clicking its own start point.
 function closeActive() {
-  if (!state.activePath) return;
+  if (!state.activePath) {
+    return;
+  }
   state.activePath.closed = true;
   state.activePath = null; // a loop has no free end to extend
   state.drawEnd = "end";
@@ -189,7 +203,9 @@ export function cutAt(path: Path, seg: number) {
   const pts = path.points;
   const n = pts.length;
   if (path.closed) {
-    if (n < 3) return; // not a real loop; nothing to open
+    if (n < 3) {
+      return; // not a real loop; nothing to open
+    }
     // Rotate so the point after the cut becomes the new start, then drop closure.
     // Cutting the wrap edge (seg === n-1) rotates by 0 — just opens in place.
     const cut = (seg + 1) % n;
@@ -220,7 +236,9 @@ export function cutAt(path: Path, seg: number) {
  */
 export function setDrawEnd(end: DrawEnd) {
   const a = state.activePath;
-  if (!a || a.closed || a.points.length < 2) return;
+  if (!a || a.closed || a.points.length < 2) {
+    return;
+  }
   state.drawEnd = end;
   state.hoverConnect = null;
   refreshCursor();
@@ -233,10 +251,14 @@ export function setDrawEnd(end: DrawEnd) {
  * Ignores a value that isn't a known point type.
  */
 export function setType(type: string) {
-  if (!POINT_TYPES.includes(type as PointType)) return;
+  if (!POINT_TYPES.includes(type as PointType)) {
+    return;
+  }
   const t = type as PointType; // validated against POINT_TYPES above
   if (state.tool === "select" && state.selection.length) {
-    for (const s of state.selection) s.path.points[s.i].type = t;
+    for (const s of state.selection) {
+      s.path.points[s.i].type = t;
+    }
     render();
     commit();
   } else {
@@ -249,21 +271,29 @@ export function setType(type: string) {
  * Delete every selected point (Select tool); a path emptied of points is dropped.
  */
 export function deleteSelected() {
-  if (state.selection.length === 0) return;
+  if (state.selection.length === 0) {
+    return;
+  }
   // Group the selected indices by path and splice each path high-to-low so
   // earlier removals don't shift the indices still to be removed.
   const byPath = new Map<Path, number[]>();
   for (const s of state.selection) {
     const idxs = byPath.get(s.path) ?? [];
-    if (idxs.length === 0) byPath.set(s.path, idxs);
+    if (idxs.length === 0) {
+      byPath.set(s.path, idxs);
+    }
     idxs.push(s.i);
   }
   for (const [path, idxs] of byPath) {
     idxs.sort((a, b) => b - a);
-    for (const i of idxs) path.points.splice(i, 1);
+    for (const i of idxs) {
+      path.points.splice(i, 1);
+    }
     if (path.points.length === 0) {
       state.paths.splice(state.paths.indexOf(path), 1);
-      if (state.activePath === path) state.activePath = null;
+      if (state.activePath === path) {
+        state.activePath = null;
+      }
     }
   }
   clearSelection();
@@ -279,8 +309,12 @@ function strandBounds(strands: Strand[]): Bounds {
   const pts: { x: number; y: number }[] = [];
   for (const s of strands) {
     pts.push(s.start, s.end);
-    if ("c1" in s) pts.push(s.c1);
-    if ("c2" in s) pts.push(s.c2);
+    if ("c1" in s) {
+      pts.push(s.c1);
+    }
+    if ("c2" in s) {
+      pts.push(s.c2);
+    }
   }
   return pointBounds(pts);
 }
@@ -308,11 +342,15 @@ export function exportSvg() {
   const all: Strand[] = [];
   for (const path of state.paths) {
     const { strands } = solvePath(path.points, path.closed);
-    if (!strands.length) continue;
+    if (!strands.length) {
+      continue;
+    }
     subpaths.push(toSvgSubpath(strands, path.closed));
     all.push(...strands);
   }
-  if (!all.length) return;
+  if (!all.length) {
+    return;
+  }
 
   // Export tight to the content, independent of the current pan/zoom.
   const pad = 8;

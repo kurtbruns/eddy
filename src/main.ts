@@ -86,13 +86,17 @@ const closestButton = (e: Event): HTMLButtonElement | null =>
 typeButtons.addEventListener("click", (e) => {
   // setType validates the string against POINT_TYPES, so no cast is needed here.
   const t = closestButton(e);
-  if (t?.dataset.type) setType(t.dataset.type);
+  if (t?.dataset.type) {
+    setType(t.dataset.type);
+  }
 });
 // Hovering a segment previews that type's description without committing;
 // leaving the control restores the active type's description.
 typeButtons.addEventListener("pointerover", (e) => {
   const t = closestButton(e);
-  if (!t) return;
+  if (!t) {
+    return;
+  }
   ui.hoverType = t.dataset.type as PointType;
   typeDescEl.textContent = TYPE_DESC[ui.hoverType] ?? "";
 });
@@ -115,7 +119,9 @@ drawEndBtn.addEventListener("click", () =>
 );
 byId("tool-seg").addEventListener("click", (e) => {
   const b = closestButton(e);
-  if (b) setTool(b.dataset.tool as Tool);
+  if (b) {
+    setTool(b.dataset.tool as Tool);
+  }
 });
 byId("delete-btn").addEventListener("click", deleteSelected);
 byId("export-btn").addEventListener("click", exportSvg);
@@ -135,7 +141,9 @@ zoomLabel.addEventListener("click", resetView);
 // dismissed-set — no full redraw needed, since the drawing itself is unchanged.
 noticeDismissEl.addEventListener("click", () => {
   const id = noticeDismissEl.dataset.tipId;
-  if (!id) return;
+  if (!id) {
+    return;
+  }
   dismissTip(id);
   updateNotice();
 });
@@ -176,8 +184,12 @@ if (
     text?: string | null,
   ): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text != null) node.textContent = text;
+    if (className) {
+      node.className = className;
+    }
+    if (text != null) {
+      node.textContent = text;
+    }
     return node;
   };
   const link = (label: string, href: string) => {
@@ -191,34 +203,46 @@ if (
   // One dependency (or Eddy itself) → a collapsible entry.
   const renderEntry = (entry: LicenseEntry, open: boolean) => {
     const item = el("details", "license-item");
-    if (open) item.open = true;
+    if (open) {
+      item.open = true;
+    }
 
     const summary = el("summary");
     summary.append(el("span", "license-name", entry.name || "—"));
     const meta = [entry.version && `v${entry.version}`, entry.license]
       .filter(Boolean)
       .join(" · ");
-    if (meta) summary.append(el("span", "license-meta", meta));
+    if (meta) {
+      summary.append(el("span", "license-meta", meta));
+    }
     item.append(summary);
 
-    if (entry.publisher) item.append(el("p", "license-by", entry.publisher));
+    if (entry.publisher) {
+      item.append(el("p", "license-by", entry.publisher));
+    }
 
     const links = [];
-    if (entry.homepage) links.push(link("Home", entry.homepage));
-    if (entry.repository && entry.repository !== entry.homepage)
+    if (entry.homepage) {
+      links.push(link("Home", entry.homepage));
+    }
+    if (entry.repository && entry.repository !== entry.homepage) {
       links.push(link("Repository", entry.repository));
+    }
     if (links.length) {
       const row = el("p", "license-links");
       links.forEach((a, i) => {
-        if (i) row.append(document.createTextNode(" · "));
+        if (i) {
+          row.append(document.createTextNode(" · "));
+        }
         row.append(a);
       });
       item.append(row);
     }
 
     if (entry.texts?.length) {
-      for (const t of entry.texts)
+      for (const t of entry.texts) {
         item.append(el("pre", "license-text", t.text));
+      }
     } else {
       item.append(
         el(
@@ -246,15 +270,21 @@ if (
 
   let loaded = false;
   const load = async () => {
-    if (loaded) return;
+    if (loaded) {
+      return;
+    }
     try {
       const res = await fetch("./third-party-licenses.json", {
         cache: "no-cache",
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
       const data = (await res.json()) as LicenseData;
       licenseBody.replaceChildren();
-      if (data.app) licenseBody.append(section("Eddy", [data.app], true));
+      if (data.app) {
+        licenseBody.append(section("Eddy", [data.app], true));
+      }
       if (data.thirdParty?.length) {
         licenseBody.append(
           section("Bundled third-party code", data.thirdParty, false),
@@ -280,7 +310,9 @@ if (
   byId("license-close").addEventListener("click", () => licenseDialog.close());
   // Click on the backdrop (outside the dialog box) closes it; Esc is native.
   licenseDialog.addEventListener("click", (e) => {
-    if (e.target === licenseDialog) licenseDialog.close();
+    if (e.target === licenseDialog) {
+      licenseDialog.close();
+    }
   });
 }
 

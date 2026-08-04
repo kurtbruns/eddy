@@ -25,28 +25,38 @@ function readJson(path) {
 // package.json expresses licensing three different ways over its history;
 // normalize them all to a single SPDX-ish string.
 function licenseId(pkg) {
-  if (typeof pkg.license === "string") return pkg.license;
-  if (pkg.license && typeof pkg.license === "object" && pkg.license.type)
+  if (typeof pkg.license === "string") {
+    return pkg.license;
+  }
+  if (pkg.license && typeof pkg.license === "object" && pkg.license.type) {
     return pkg.license.type;
-  if (Array.isArray(pkg.licenses))
+  }
+  if (Array.isArray(pkg.licenses)) {
     return pkg.licenses
       .map((l) => l.type || l)
       .filter(Boolean)
       .join(" OR ");
+  }
   return "UNKNOWN";
 }
 
 function publisher(pkg) {
   const a = pkg.author;
-  if (!a) return "";
-  if (typeof a === "string") return a;
+  if (!a) {
+    return "";
+  }
+  if (typeof a === "string") {
+    return a;
+  }
   return [a.name, a.email && `<${a.email}>`].filter(Boolean).join(" ");
 }
 
 function repoUrl(pkg) {
   const r = pkg.repository;
   const url = typeof r === "string" ? r : r?.url;
-  if (!url) return "";
+  if (!url) {
+    return "";
+  }
   return url
     .replace(/^git\+/, "")
     .replace(/^git:\/\//, "https://")
@@ -76,7 +86,9 @@ function licenseTexts(root) {
 
 function entryFromRoot(root, extra = {}) {
   const pkgPath = join(root, "package.json");
-  if (!existsSync(pkgPath)) return null;
+  if (!existsSync(pkgPath)) {
+    return null;
+  }
   let pkg;
   try {
     pkg = readJson(pkgPath);
@@ -102,11 +114,15 @@ function entryFromRoot(root, extra = {}) {
 function pkgRootFromId(id) {
   const marker = "node_modules";
   const idx = id.lastIndexOf(marker);
-  if (idx === -1) return null;
+  if (idx === -1) {
+    return null;
+  }
   const start = idx + marker.length + 1;
   const segs = id.slice(start).split(/[\\/]/);
   const name = segs[0]?.startsWith("@") ? `${segs[0]}/${segs[1]}` : segs[0];
-  if (!name) return null;
+  if (!name) {
+    return null;
+  }
   return id.slice(0, start) + name;
 }
 
@@ -118,9 +134,13 @@ export default function thirdPartyLicenses(pluginOptions = {}) {
   const buildData = (roots) => {
     const byRoot = new Map();
     for (const root of roots) {
-      if (!root || byRoot.has(root)) continue;
+      if (!root || byRoot.has(root)) {
+        continue;
+      }
       const entry = entryFromRoot(root);
-      if (entry) byRoot.set(root, entry);
+      if (entry) {
+        byRoot.set(root, entry);
+      }
     }
     const thirdParty = [...byRoot.values()].sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -144,7 +164,9 @@ export default function thirdPartyLicenses(pluginOptions = {}) {
     generateBundle() {
       const roots = [];
       for (const id of this.getModuleIds()) {
-        if (id.includes("node_modules")) roots.push(pkgRootFromId(id));
+        if (id.includes("node_modules")) {
+          roots.push(pkgRootFromId(id));
+        }
       }
       this.emitFile({
         type: "asset",
@@ -160,7 +182,9 @@ export default function thirdPartyLicenses(pluginOptions = {}) {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = (req.url || "").split("?")[0];
-        if (url !== "/third-party-licenses.json") return next();
+        if (url !== "/third-party-licenses.json") {
+          return next();
+        }
         try {
           const pkg = readJson(join(projectRoot, "package.json"));
           const roots = Object.keys(pkg.dependencies || {}).map((dep) =>

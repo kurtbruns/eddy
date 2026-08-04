@@ -58,7 +58,9 @@ export function activeTip(): Tip | null {
  * sessions is what eventually auto-retires it.
  */
 export function recordTipShown(id: string) {
-  if (countedTips.has(id)) return;
+  if (countedTips.has(id)) {
+    return;
+  }
   countedTips.add(id);
   tipShows[id] = (tipShows[id] ?? 0) + 1;
   saveJSON(TIP_SHOWS_KEY, tipShows);
@@ -80,7 +82,9 @@ export function resetTips() {
   dismissedTips.clear();
   saveJSON(TIPS_KEY, [...dismissedTips]);
   // Bring auto-retired tips back too: wipe the counts and this session's state.
-  for (const id of Object.keys(tipShows)) delete tipShows[id];
+  for (const id of Object.keys(tipShows)) {
+    delete tipShows[id];
+  }
   retiredTips.clear();
   countedTips.clear();
   saveJSON(TIP_SHOWS_KEY, tipShows);

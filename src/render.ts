@@ -119,25 +119,42 @@ export function render() {
     anyError = anyError || error;
     // Surface a failing path's control polygon even if the toggle is off, so
     // it's clear which points to move apart.
-    if (state.showPolygon || error) drawPolygon(path);
+    if (state.showPolygon || error) {
+      drawPolygon(path);
+    }
     drawCurve(strands);
-    if (path === state.activePath && !path.closed) activeStrands = strands;
+    if (path === state.activePath && !path.closed) {
+      activeStrands = strands;
+    }
   }
 
   // Beneath the points: the segment a ⌥-hover would cut, and the connector a
   // pending join/close would draw. Both sit above the curves but under the dots
   // so control points always stay legible on top.
-  if (state.hoverCut) drawCutPreview();
-  if (state.activePath && state.hoverConnect) drawConnectLine();
+  if (state.hoverCut) {
+    drawCutPreview();
+  }
+  if (state.activePath && state.hoverConnect) {
+    drawConnectLine();
+  }
 
-  for (const { path } of solved) drawPoints(path);
+  for (const { path } of solved) {
+    drawPoints(path);
+  }
 
   // Rings/arrows annotate on top of the points.
-  if (state.activePath && state.hoverConnect) drawConnectMarkers(activeStrands);
-  else if (activeStrands) drawContinuationArrow(activeStrands);
+  if (state.activePath && state.hoverConnect) {
+    drawConnectMarkers(activeStrands);
+  } else if (activeStrands) {
+    drawContinuationArrow(activeStrands);
+  }
 
-  if (state.hoverDraw) drawDrawFromPreview();
-  if (state.marquee) drawMarquee();
+  if (state.hoverDraw) {
+    drawDrawFromPreview();
+  }
+  if (state.marquee) {
+    drawMarquee();
+  }
 
   // A failed solve is the only hard alert; the top-center banner otherwise
   // shows a dismissible onboarding tip (both resolved in updateNotice).
@@ -168,7 +185,9 @@ function updateToolButtons() {
 // The rubber-band rectangle for a shift-drag marquee, in world space so it
 // tracks pan/zoom like the rest of the scene.
 function drawMarquee() {
-  if (!state.marquee) return;
+  if (!state.marquee) {
+    return;
+  }
   const { a, b } = state.marquee;
   const x = Math.min(a.x, b.x),
     y = Math.min(a.y, b.y);
@@ -189,7 +208,9 @@ function drawMarquee() {
 // Preview for a "draw from this endpoint" hover: a ring on the endpoint plus
 // the continuation arrow, the same affordance used when switching draw ends.
 function drawDrawFromPreview() {
-  if (!state.hoverDraw) return;
+  if (!state.hoverDraw) {
+    return;
+  }
   const { path, i } = state.hoverDraw;
   const { strands } = solvePath(path.points, path.closed);
   const s = 1 / view.scale;
@@ -226,22 +247,31 @@ function drawGrid() {
 }
 
 function drawPolygon(path: Path) {
-  if (path.points.length < 2) return;
+  if (path.points.length < 2) {
+    return;
+  }
   ctx.strokeStyle = getVar("--line");
   ctx.lineWidth = 1 / view.scale;
   ctx.setLineDash([4 / view.scale, 4 / view.scale]);
   ctx.beginPath();
   path.points.forEach((p, i) => {
-    if (i) ctx.lineTo(p.x, p.y);
-    else ctx.moveTo(p.x, p.y);
+    if (i) {
+      ctx.lineTo(p.x, p.y);
+    } else {
+      ctx.moveTo(p.x, p.y);
+    }
   });
-  if (path.closed) ctx.closePath();
+  if (path.closed) {
+    ctx.closePath();
+  }
   ctx.stroke();
   ctx.setLineDash([]);
 }
 
 function drawCurve(strands: Strand[]) {
-  if (!strands.length) return;
+  if (!strands.length) {
+    return;
+  }
   ctx.strokeStyle = getVar("--curve");
   ctx.lineWidth = 2 / view.scale;
   ctx.beginPath();
@@ -277,7 +307,9 @@ function drawPoints(path: Path) {
 // when it's the anchor we're extending from. In Draw the highlight follows the
 // anchor, never a point being nudged, so a move reads as temporary.
 function isHighlighted(path: Path, i: number): boolean {
-  if (state.tool === "select") return isSelected(path, i);
+  if (state.tool === "select") {
+    return isSelected(path, i);
+  }
   const a = drawAnchor();
   return !!a && a.path === path && a.i === i;
 }
@@ -285,7 +317,9 @@ function isHighlighted(path: Path, i: number): boolean {
 // A small arrow off one end of the active spline, along the curve's outgoing
 // tangent there, hinting where the next point would extend it.
 function drawEndArrow(strands: Strand[], end: DrawEnd, colorVar: string) {
-  if (!strands.length) return;
+  if (!strands.length) {
+    return;
+  }
   let tip: Vec, from: Vec;
   if (end === "start") {
     const first = strands[0];
@@ -299,7 +333,9 @@ function drawEndArrow(strands: Strand[], end: DrawEnd, colorVar: string) {
   let tx = tip.x - from.x;
   let ty = tip.y - from.y;
   const len = Math.hypot(tx, ty);
-  if (len < 1e-6) return;
+  if (len < 1e-6) {
+    return;
+  }
   tx /= len;
   ty /= len;
 
@@ -343,9 +379,13 @@ function drawContinuationArrow(strands: Strand[]) {
 // pen to the opposite end) draws no connector, only markers.
 function drawConnectLine() {
   const hc = state.hoverConnect;
-  if (!hc || hc.kind === "switch") return;
+  if (!hc || hc.kind === "switch") {
+    return;
+  }
   const anchor = drawAnchor();
-  if (!anchor) return;
+  if (!anchor) {
+    return;
+  }
   const active = anchor.path;
   const s = 1 / view.scale;
   const from = active.points[anchor.i];
@@ -365,7 +405,9 @@ function drawConnectLine() {
 function drawConnectMarkers(strands: Strand[] | null) {
   const hc = state.hoverConnect;
   const anchor = drawAnchor();
-  if (!hc || !anchor) return;
+  if (!hc || !anchor) {
+    return;
+  }
   const active = anchor.path;
   const s = 1 / view.scale;
   ctx.strokeStyle = getVar("--accent");
@@ -377,12 +419,13 @@ function drawConnectMarkers(strands: Strand[] | null) {
     ctx.beginPath();
     ctx.arc(at.x, at.y, 7 * s, 0, Math.PI * 2);
     ctx.stroke();
-    if (strands)
+    if (strands) {
       drawEndArrow(
         strands,
         state.drawEnd === "start" ? "end" : "start",
         "--accent",
       );
+    }
     return;
   }
 
@@ -400,7 +443,9 @@ function drawConnectMarkers(strands: Strand[] | null) {
 // The segment is every solved strand tagged with this `seg` (spiro subdivides
 // one segment into several strands).
 function drawCutPreview() {
-  if (!state.hoverCut) return;
+  if (!state.hoverCut) {
+    return;
+  }
   const { path, seg } = state.hoverCut;
   const { strands } = solvePath(path.points, path.closed);
   ctx.strokeStyle = getVar("--accent");
@@ -408,13 +453,17 @@ function drawCutPreview() {
   ctx.lineCap = "round";
   ctx.beginPath();
   for (const s of strands) {
-    if (s.seg !== seg) continue;
+    if (s.seg !== seg) {
+      continue;
+    }
     ctx.moveTo(s.start.x, s.start.y);
-    if (s.order === 3)
+    if (s.order === 3) {
       ctx.bezierCurveTo(s.c1.x, s.c1.y, s.c2.x, s.c2.y, s.end.x, s.end.y);
-    else if (s.order === 2)
+    } else if (s.order === 2) {
       ctx.quadraticCurveTo(s.c1.x, s.c1.y, s.end.x, s.end.y);
-    else ctx.lineTo(s.end.x, s.end.y);
+    } else {
+      ctx.lineTo(s.end.x, s.end.y);
+    }
   }
   ctx.stroke();
   ctx.lineCap = "butt";
@@ -458,19 +507,31 @@ function updateViewLabel() {
 
 let currentCursor = "";
 function cursorFor(screen: Vec): string {
-  if (ui.isPanning) return "grabbing";
-  if (ui.spaceHeld) return "grab";
-  if (state.dragging) return "grabbing";
+  if (ui.isPanning) {
+    return "grabbing";
+  }
+  if (ui.spaceHeld) {
+    return "grab";
+  }
+  if (state.dragging) {
+    return "grabbing";
+  }
   // Select: the oversized arrow, grabbing a point on hover. No pen/insert/cut.
   if (state.tool === "select") {
     return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
   }
   // Pen: reflect what a click would do — delete a point (⌥ over an interior point
   // or the anchor), join/close, grab an endpoint, insert/cut, or draw.
-  if (state.hoverConnect) return "pointer";
+  if (state.hoverConnect) {
+    return "pointer";
+  }
   const hit = hitTest(screenToWorld(screen.x, screen.y));
-  if (hit) return ui.altHeld && altDeletable(hit) ? "trash" : "grab";
-  if (curveHit(screen)) return ui.altHeld ? "cut" : "insert";
+  if (hit) {
+    return ui.altHeld && altDeletable(hit) ? "trash" : "grab";
+  }
+  if (curveHit(screen)) {
+    return ui.altHeld ? "cut" : "insert";
+  }
   return "pen";
 }
 /**
@@ -479,7 +540,9 @@ function cursorFor(screen: Vec): string {
  */
 export function refreshCursor() {
   const name = cursorFor(ui.lastMouse);
-  if (name === currentCursor) return;
+  if (name === currentCursor) {
+    return;
+  }
   currentCursor = name;
   canvas.style.cursor =
     name === "pen"
@@ -516,7 +579,9 @@ function updateStatus() {
     }
   }
   statusEl.hidden = text === null;
-  if (text !== null) statusEl.textContent = text;
+  if (text !== null) {
+    statusEl.textContent = text;
+  }
 
   // In Select with points chosen, the toggle reflects the selection's type — the
   // shared type if they all match, otherwise nothing (a mixed selection is
@@ -572,7 +637,9 @@ export function updateNotice() {
   noticeEl.hidden = !(warn || tip);
   noticeEl.classList.toggle("warn", warn);
   noticeDismissEl.hidden = !tip;
-  if (noticeEl.hidden) return;
+  if (noticeEl.hidden) {
+    return;
+  }
   noticeTextEl.textContent = warn
     ? "Couldn't solve a spline. Try moving its points apart."
     : (tip?.text ?? "");
