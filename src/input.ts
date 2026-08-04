@@ -21,6 +21,7 @@ import {
   drawAnchor,
   endpointRole,
   isSelected,
+  makePoint,
   POINT_TYPES,
   screenToWorld,
   selectSingle,
@@ -106,11 +107,11 @@ function onDrawPointerDown(world: Vec, hit: PointRef | null) {
   }
   if (insert) {
     // Insert a point into the curve under the cursor (open or closed path).
-    insert.path.points.splice(insert.index, 0, {
-      x: insert.world.x,
-      y: insert.world.y,
-      type: state.activeType,
-    });
+    insert.path.points.splice(
+      insert.index,
+      0,
+      makePoint(insert.world.x, insert.world.y, state.activeType),
+    );
     state.dragging = { path: insert.path, i: insert.index };
     dragLast = world;
     return;
@@ -123,7 +124,7 @@ function onDrawPointerDown(world: Vec, hit: PointRef | null) {
     state.activePath = path;
     state.drawEnd = "end";
   }
-  const pt = { x: world.x, y: world.y, type: state.activeType };
+  const pt = makePoint(world.x, world.y, state.activeType);
   let i: number;
   if (state.drawEnd === "start") {
     path.points.unshift(pt);

@@ -20,6 +20,9 @@ export interface Vec {
  * A control point: a coordinate plus its knot type.
  */
 export interface Point extends Vec {
+  /** Stable identity, preserved across serialize/deserialize so undo/redo and autosave rebind the selection and draw anchor by id, never by a shifting array index. */
+  id: string;
+
   type: PointType;
 }
 
@@ -160,11 +163,16 @@ export interface CutRef {
 
 /**
  * One undo/redo entry: a JSON snapshot of the paths plus the draw anchor as it
- * was, so undo/redo restore where you were drawing (see docs/SPEC.md §9).
+ * was, so undo/redo restore where you were drawing (see docs/SPEC.md §9). The
+ * anchor is recorded as the *id* of the point it sat on, so restore re-finds the
+ * active spline by identity even after a join/split/delete reorders the paths.
  */
 export interface HistoryEntry {
   snap: string;
-  activeIdx: number;
+
+  /** Id of the point the draw anchor sat on, or null when no path was active. */
+  anchorId: string | null;
+
   drawEnd: DrawEnd;
 }
 

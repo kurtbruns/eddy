@@ -70,6 +70,24 @@ export const clamp = (v: number, lo: number, hi: number): number =>
   Math.max(lo, Math.min(hi, v));
 export const allPoints = (): Point[] => state.paths.flatMap((p) => p.points);
 
+/**
+ * A fresh, globally-unique point id. crypto.randomUUID is available in every
+ * browser Eddy targets (localhost and https are secure contexts).
+ */
+export const newPointId = (): string => crypto.randomUUID();
+
+/**
+ * Build a control point, stamping it with a fresh id. The single place a
+ * document point is minted, so every point carries an id from birth — a missed
+ * site would break id-based selection/anchor rebinding.
+ */
+export const makePoint = (x: number, y: number, type: PointType): Point => ({
+  id: newPointId(),
+  x,
+  y,
+  type,
+});
+
 /* ------------------------- Coordinates ---------------------------- */
 
 /**

@@ -11,8 +11,14 @@
 
 import { commit } from "./history";
 import { render, updateNotice } from "./render";
-import { clearSelection, state } from "./state";
-import type { DecodeResult, Migration, Path, PersistedDoc } from "./types";
+import { clearSelection, newPointId, state } from "./state";
+import type {
+  DecodeResult,
+  Migration,
+  Path,
+  PersistedDoc,
+  Point,
+} from "./types";
 
 const STORAGE_KEY = "eddy:drawing";
 // A save we can't read (corrupt, from a newer deploy, or unmigratable) is
@@ -24,7 +30,7 @@ const BACKUP_KEY = "eddy:drawing:backup";
 // — { version, paths } — so a future deploy that changes the document shape can
 // migrate a returning user's drawing instead of discarding it. Bump this
 // whenever the shape of `paths` changes, and add the matching MIGRATIONS step.
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 // Human decoration, written first so it's the top line someone sees on opening
 // the raw file — what it is and where it came from. The codec never reads it.
@@ -59,10 +65,20 @@ function clearConflict() {
 // a one-function addition here rather than a rewrite of the loader.
 //
 // v0 is the legacy bare-array payload (no envelope) shipped before versioning;
-// the shape was identical to v1, so the step only re-labels it. When the shape
-// next changes, bump SCHEMA_VERSION to 2 and add a `1:` entry that upgrades it.
+// the shape was identical to v1, so the step only re-labels it. v1 → v2 stamps a
+// stable `id` onto every control point (points predating id-based rebinding).
 const MIGRATIONS: Record<number, Migration> = {
   0: (paths) => paths,
+  1: (paths) =>
+    paths.map((path) => ({
+      ...path,
+      points: path.points.map((p) => ({
+        ...p,
+        // v1 points have no id; mint one. Guard with ?? so re-running the step
+        // over an already-stamped point is a no-op rather than a churn of ids.
+        id: (p as Partial<Point>).id ?? newPointId(),
+      })),
+    })),
 };
 
 /**
