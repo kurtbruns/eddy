@@ -184,14 +184,28 @@ byId("reset-tips").addEventListener("click", () => {
   updateNotice();
 });
 
-// Build stamp. __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__ are frozen
+// Build stamp. __APP_VERSION__/__GIT_SHA__/__BUILD_TIME__/__REPO_URL__ are frozen
 // in at build time by Vite's `define` (see vite.config.js). Rendered into the
 // sidebar footer so a bug report can quote the exact deployed build; the full
-// build time rides along in the title tooltip.
+// build time rides along in the title tooltip. The SHA deep-links to its commit
+// — the true deploy identifier, since continuous deploys run ahead of the last
+// release tag — falling back to plain text when there's no repo or git ("dev").
 const buildEl = document.getElementById("build");
 if (buildEl) {
-  buildEl.textContent = `v${__APP_VERSION__} · ${__GIT_SHA__}`;
   buildEl.title = `Eddy v${__APP_VERSION__} (${__GIT_SHA__}) — built ${__BUILD_TIME__}`;
+  buildEl.append(`v${__APP_VERSION__} · `);
+  if (__REPO_URL__ && __GIT_SHA__ !== "dev") {
+    const sha = document.createElement("a");
+    sha.className = "build-sha";
+    sha.textContent = __GIT_SHA__;
+    sha.href = `${__REPO_URL__}/commit/${__GIT_SHA__}`;
+    sha.target = "_blank";
+    sha.rel = "noopener noreferrer";
+    sha.title = "View this commit on GitHub";
+    buildEl.append(sha);
+  } else {
+    buildEl.append(__GIT_SHA__);
+  }
 }
 
 // Licenses & attribution modal. Eddy's own MIT terms plus the
@@ -254,10 +268,15 @@ if (
     }
 
     const links = [];
-    if (entry.homepage) {
+    // Eddy's own entry: a "Home" link would just point back at the running app,
+    // so surface only the source repository.
+    if (entry.homepage && !entry.self) {
       links.push(link("Home", entry.homepage));
     }
-    if (entry.repository && entry.repository !== entry.homepage) {
+    if (
+      entry.repository &&
+      (entry.self || entry.repository !== entry.homepage)
+    ) {
       links.push(link("Repository", entry.repository));
     }
     if (links.length) {

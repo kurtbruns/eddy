@@ -229,6 +229,9 @@ export interface LicenseEntry {
   homepage?: string;
   repository?: string;
   texts?: LicenseText[];
+
+  /** True for Eddy's own entry, so the modal can suppress a self-referential "Home" link. */
+  self?: boolean;
 }
 /**
  * The parsed third-party license manifest fetched by the attribution modal.
