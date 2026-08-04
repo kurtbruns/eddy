@@ -198,15 +198,16 @@ The embedded source is the same envelope produced by the codec that writes the l
 auto-save, so the two can never drift. Caveat: an SVG optimizer that strips `<metadata>` (e.g.
 SVGO's defaults) removes the source while leaving a valid picture — keep the original to re-open.
 
-**Import** (the Document section's "Import…" button) reopens a drawing from a file picker:
+**Open** and **Import** (the Document section's two buttons) reopen a drawing from a file picker:
 
 - **Accepts** an exported Eddy SVG (the envelope is read from its `<metadata id="eddy-document">`)
   or a bare JSON envelope (a hand-authored or legacy `.eddy.json`). Both feed the *same* decoder
   and migration ladder the auto-restore uses, so a file and a localStorage save load identically —
   including migrating an older schema version forward.
-- **Replaces** the current document by default; hold **⌥** while clicking Import to **merge**
-  (append the imported paths to the current ones) instead. Either way it lands in **Select** with
-  a clean selection, and is a single undoable commit — one **⌘/Ctrl+Z** backs the whole import out.
+- **Open** replaces the current document with the file's paths; **Import** **merges** them (appends
+  the file's paths to the current ones). Both land in **Select** with a clean selection, and each
+  is a single undoable commit — one **⌘/Ctrl+Z** backs the whole thing out. (On an empty document
+  the two are equivalent.)
 - **On failure** a transient banner names the reason: a stray SVG with no embedded source ("no Eddy
   drawing data"), a non-Eddy file ("this isn't an Eddy drawing"), a file from a newer build ("made
   in a newer version"), or an unreadable/unmigratable payload. Nothing in the document changes.

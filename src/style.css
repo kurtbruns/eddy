@@ -187,6 +187,15 @@ button:disabled:hover {
   flex-direction: column;
   gap: 8px;
 }
+/* Two peer actions sharing a row (Open · Import), each taking half the width. */
+.btn-row {
+  display: flex;
+  gap: 8px;
+}
+.btn-row button {
+  flex: 1;
+  min-width: 0;
+}
 
 /* Point-type segmented control: three exclusive cells, each stacking a
    through-the-dot glyph, a short name, and a neutral keystroke chip. */

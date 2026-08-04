@@ -412,8 +412,9 @@ export function exportSvg() {
 // ways — inside an exported SVG's <metadata>, or as a bare JSON envelope (a
 // hand-authored or legacy save) — but both feed the *same* decodeDocument the
 // auto-restore uses, so a file and a localStorage save load through one code
-// path and one migration ladder. Replace swaps the document; ⌥-merge appends
-// the imported paths. Either way it's one commit, so undo backs it out.
+// path and one migration ladder. Two buttons pick the outcome: Open replaces
+// the document, Import merges (appends) the file's paths. Either is one commit,
+// so undo backs it out.
 
 // Human-facing text for each decode failure. The reason codes exist precisely
 // so import can say *why* a file didn't load (auto-restore flattens them all to
@@ -479,8 +480,9 @@ function loadImported(raw: string, merge: boolean) {
   commit();
   const n = imported.length;
   const noun = n === 1 ? "path" : "paths";
+  // Match the button verb so the confirmation reads back what was clicked.
   flashNotice(
-    merge ? `Merged ${n} ${noun}.` : `Imported ${n} ${noun}.`,
+    merge ? `Imported ${n} ${noun}.` : `Opened ${n} ${noun}.`,
     "info",
   );
 }

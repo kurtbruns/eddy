@@ -150,17 +150,20 @@ byId("tool-seg").addEventListener("click", (e) => {
 byId("delete-btn").addEventListener("click", deleteSelected);
 byId("export-btn").addEventListener("click", exportSvg);
 
-// Import: a hidden file input the button opens. The replace-vs-merge choice is
-// read from ⌥ at *click* time (the app's "⌥ does the opposite" idiom) and held,
-// since the native picker blocks and the key is long released by the time a file
-// comes back. Resetting `.value` first lets the same file be picked twice.
+// Open and Import both open the same hidden file picker; which button was
+// clicked sets what happens to the chosen file — Open replaces the document,
+// Import merges (appends) its paths. The mode is captured at click time and
+// held, since the native picker blocks until a file comes back. Resetting
+// `.value` first lets the same file be picked twice in a row.
 const importInput = byId<HTMLInputElement>("import-input");
 let importMerge = false;
-byId("import-btn").addEventListener("click", (e) => {
-  importMerge = (e as MouseEvent).altKey;
+const pickFile = (merge: boolean) => {
+  importMerge = merge;
   importInput.value = "";
   importInput.click();
-});
+};
+byId("open-btn").addEventListener("click", () => pickFile(false));
+byId("import-btn").addEventListener("click", () => pickFile(true));
 importInput.addEventListener("change", () => {
   const file = importInput.files?.[0];
   if (file) {
