@@ -100,14 +100,21 @@ Open the live site at https://eddy.kurtbruns.workers.dev and look at the footer.
 
 ### 7. Release notes
 
-A **minor** or **major** release marks a user-visible milestone, so it gets written notes — draft them as part of the release, don't treat it as an afterthought. A **patch** is bug fixes and internal changes only, so notes there are optional; skip them unless the fix is worth calling out.
+A **minor** or **major** release marks a user-visible milestone, so it gets written notes. Draft them as part of the release, not as an afterthought. A **patch** is bug fixes and internal changes only, so notes there are optional; skip them unless a fix is worth calling out.
 
-Start from the auto-generated changelog (it lists the merged PRs since the last tag), then edit it into something a reader gets value from — lead with what changed for them, not a raw PR dump:
+Start from the auto-generated changelog, which lists the merged PRs since the last tag, then rewrite it into something a reader gets value from:
 
 ```bash
 gh release create vX.Y.Z --generate-notes
 ```
 
-To hand-write the notes instead of (or on top of) the generated list, pass `--notes` with your own text, or `--notes-file` to read from a file.
+To hand-write the notes instead of, or on top of, the generated list, pass `--notes` with your own text or `--notes-file` to read from a file.
+
+**Style.** Release notes are technical documents that people scan to answer "what is in this version?" Write for that reader:
+
+- **Clear, concise, well-written prose.** Plain and factual beats marketing. Say what changed and why it matters, and stop there.
+- **No em-dashes.** Use commas, parentheses, or separate sentences instead.
+- **Lead with the change, not the plumbing.** Describe what a user can now do, not a list of PR titles.
+- **Default to a concise changelog:** a one-line intro that names the release, then a tight bullet list, each bullet leading with the user-facing change. Group the bullets under subheadings only once the list is long enough to need signposting; a short release does not.
 
 Publishing a release is public, so confirm the wording with the user first, and use `--draft` if you want them to review it on GitHub before it goes live.
