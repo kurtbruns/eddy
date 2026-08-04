@@ -126,6 +126,16 @@ Onboarding **tips** live in `src/tips.ts` and persist their own keys
 buttons to `dismissTip` / `resetTips` — no module reaches into the tip
 bookkeeping directly.
 
+## Releasing
+
+Deploy and release are separate. **Deploy** auto-fires on every merge to `main`
+(see Commands) — continuous, unversioned. **Cutting a release** is a deliberate,
+occasional act run via the `/release` skill: `npm version <patch|minor|major>`
+then `git push origin main --follow-tags` bumps `package.json` and tags the
+commit. The **app version** (footer `__APP_VERSION__`, SemVer) and **schema
+version** (`SCHEMA_VERSION` + migrations, see Persistence) are independent axes —
+the footer may lag between bumps, so the **git SHA is the true deploy identifier**.
+
 ## Point types
 
 Three continuity classes, keys **1 / 2 / 3**, stored as `state.paths[].points[].type`:
