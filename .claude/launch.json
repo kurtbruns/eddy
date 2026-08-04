@@ -2,10 +2,17 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "spline-dev",
+      "name": "Eddy Preview",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5173,
+      "autoPort": true
+    },
+    {
+      "name": "Eddy Preview (for humans)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 5273,
       "autoPort": true
     }
   ]

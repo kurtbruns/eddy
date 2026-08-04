@@ -157,6 +157,18 @@ visible to users (it's the user-facing subset of the spec).
   Keep top-level side effects (event listeners, observers) in `main.ts`.
 - The Vite config bridges Claude Code's preview `autoPort` (`.claude/launch.json`)
   into Vite via the `PORT` env var — don't add a hardcoded `--port` flag.
+- `.claude/launch.json` has two dev-server entries, both `autoPort: true` so any
+  number can run at once (e.g. one per worktree) without port conflicts — each
+  running server gets its own free port. **`Eddy Preview` is the one Claude Code
+  drives**; `Eddy Preview (for humans)` is for a human running the app by hand.
+  The two carry distinct *preferred* ports (5173 vs 5273): with `autoPort` on,
+  `port` is a starting hint, so a lone instance lands on its preferred port when
+  free and only hops when it's taken. Since `localStorage` is scoped per origin
+  (port included), the split keeps agent and human sessions off each other's
+  `eddy:drawing` key in the common case, and a human's single instance stays on
+  5273 run-to-run so their drawing persists. The tradeoff of keeping `autoPort`
+  on: when the preferred port is busy a server hops to a fresh (empty) origin,
+  so persistence isn't guaranteed — parallelism is favored over it here.
 
 ## Comment & doc style
 
