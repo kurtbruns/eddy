@@ -73,7 +73,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 
 - The selection is a **set** of points (`{ path, i }` references), independent of the document.
 - A selected point is drawn enlarged with a distinct outline color.
-- The selection is **transient**: it is not saved and not part of undo/redo. Across an undo/redo it is re-bound to the restored points by position where they still exist, and otherwise dropped.
+- The selection is **transient**: it is not saved and not part of undo/redo. Across an undo/redo it is re-bound to the restored points by identity — each control point carries a stable id — where they still exist, and otherwise dropped. So a structural edit that reorders or removes paths (a join, a split, a delete) never leaves the selection pointing at the wrong point.
 
 ## 7. Editing operations (topology)
 
