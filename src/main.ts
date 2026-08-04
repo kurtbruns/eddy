@@ -16,6 +16,7 @@ import "./style.css";
 import {
   deleteSelected,
   exportSvg,
+  importFile,
   setDrawEnd,
   setTool,
   setType,
@@ -51,6 +52,7 @@ import {
   syncOnFocus,
 } from "./persistence";
 import {
+  dismissFlash,
   observeCanvasSize,
   refreshCursor,
   render,
@@ -148,6 +150,24 @@ byId("tool-seg").addEventListener("click", (e) => {
 byId("delete-btn").addEventListener("click", deleteSelected);
 byId("export-btn").addEventListener("click", exportSvg);
 
+// Import: a hidden file input the button opens. The replace-vs-merge choice is
+// read from ⌥ at *click* time (the app's "⌥ does the opposite" idiom) and held,
+// since the native picker blocks and the key is long released by the time a file
+// comes back. Resetting `.value` first lets the same file be picked twice.
+const importInput = byId<HTMLInputElement>("import-input");
+let importMerge = false;
+byId("import-btn").addEventListener("click", (e) => {
+  importMerge = (e as MouseEvent).altKey;
+  importInput.value = "";
+  importInput.click();
+});
+importInput.addEventListener("change", () => {
+  const file = importInput.files?.[0];
+  if (file) {
+    importFile(file, importMerge);
+  }
+});
+
 undoBtn.addEventListener("click", undo);
 redoBtn.addEventListener("click", redo);
 byId("zoom-in").addEventListener("click", () =>
@@ -164,6 +184,10 @@ zoomLabel.addEventListener("click", resetView);
 // The banner's × does double duty (see updateNotice): dismiss a cross-tab sync
 // conflict, or retire an onboarding tip. dataset.action says which is showing.
 noticeDismissEl.addEventListener("click", () => {
+  if (noticeDismissEl.dataset.action === "flash") {
+    dismissFlash();
+    return;
+  }
   if (noticeDismissEl.dataset.action === "sync") {
     dismissSyncNotice();
     updateNotice();

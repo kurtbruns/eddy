@@ -4,8 +4,8 @@
 // changes the document, commits a history entry.
 
 import { commit } from "./history";
-import { serializeDocument } from "./persistence";
-import { refreshCursor, render } from "./render";
+import { decodeDocument, serializeDocument } from "./persistence";
+import { flashNotice, refreshCursor, render } from "./render";
 import { pointBounds, solvePath } from "./solve";
 import {
   allPoints,
@@ -18,6 +18,7 @@ import {
 } from "./state";
 import type {
   Bounds,
+  DecodeReason,
   DrawEnd,
   Path,
   PointRef,
@@ -404,4 +405,97 @@ export function exportSvg() {
 </svg>
 `;
   download("drawing.eddy.svg", svg, "image/svg+xml");
+}
+
+/* ----------------------------- Import ----------------------------- */
+// The read side of export: reopen an Eddy drawing. The bytes can arrive two
+// ways — inside an exported SVG's <metadata>, or as a bare JSON envelope (a
+// hand-authored or legacy save) — but both feed the *same* decodeDocument the
+// auto-restore uses, so a file and a localStorage save load through one code
+// path and one migration ladder. Replace swaps the document; ⌥-merge appends
+// the imported paths. Either way it's one commit, so undo backs it out.
+
+// Human-facing text for each decode failure. The reason codes exist precisely
+// so import can say *why* a file didn't load (auto-restore flattens them all to
+// "no save"); `bad-shape` on a stray SVG becomes "not an Eddy drawing".
+const IMPORT_REASON: Record<DecodeReason, string> = {
+  empty: "That file is empty.",
+  "parse-error": "This isn't an Eddy drawing. Its data couldn't be read.",
+  "bad-shape": "This isn't an Eddy drawing.",
+  "too-new":
+    "This drawing was made in a newer version of Eddy. Update and retry.",
+  "migration-failed":
+    "This drawing couldn't be upgraded to the current format.",
+};
+
+// Pull the Eddy envelope text out of an imported file. An SVG carries it in
+// <metadata id="eddy-document">; anything else is treated as the raw envelope
+// (a bare .eddy.json). Returns null for an SVG whose metadata is gone — the
+// mangled case (an optimizer stripped it), distinct from malformed JSON. The
+// XML parser reverses the entity-escaping export applied, so JSON.parse sees the
+// original bytes. querySelector (not getElementById) is used because a parsed
+// SVG XMLDocument doesn't treat `id` as an ID attribute without a DTD.
+function extractEnvelope(raw: string): string | null {
+  if (!raw.trimStart().startsWith("<")) {
+    return raw;
+  }
+  const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
+  const meta = doc.querySelector("#eddy-document");
+  return meta?.textContent ?? null;
+}
+
+// Decode the extracted envelope and load it, or flash the reason it failed.
+function loadImported(raw: string, merge: boolean) {
+  const envelope = extractEnvelope(raw);
+  if (envelope === null) {
+    // An SVG with no metadata — a picture, but not an Eddy source. Name that
+    // specifically rather than letting it fall through to a generic reason.
+    flashNotice(
+      "This SVG has no Eddy drawing data. It may have been optimized away.",
+      "error",
+    );
+    return;
+  }
+  const result = decodeDocument(envelope);
+  if (!result.ok) {
+    flashNotice(IMPORT_REASON[result.reason], "error");
+    return;
+  }
+  if (!result.paths.length) {
+    flashNotice("That drawing has no paths.", "error");
+    return;
+  }
+
+  const imported = result.paths;
+  state.paths = merge ? state.paths.concat(imported) : imported;
+  // Land in Select on existing work (as a returning user does), with a clean
+  // slate: no half-drawn stroke inherited, nothing carried in the selection.
+  state.activePath = null;
+  state.drawEnd = "end";
+  state.tool = "select";
+  clearSelection();
+  refreshCursor();
+  render();
+  commit();
+  const n = imported.length;
+  const noun = n === 1 ? "path" : "paths";
+  flashNotice(
+    merge ? `Merged ${n} ${noun}.` : `Imported ${n} ${noun}.`,
+    "info",
+  );
+}
+
+/**
+ * Import a drawing from a chosen file: read it, extract the Eddy envelope (SVG
+ * <metadata> or raw JSON), and load it — replacing the document, or appending
+ * its paths when `merge`. Failures surface a reason-coded notice; success is one
+ * undoable commit.
+ */
+export function importFile(file: File, merge: boolean) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    loadImported(typeof reader.result === "string" ? reader.result : "", merge);
+  };
+  reader.onerror = () => flashNotice("Couldn't read that file.", "error");
+  reader.readAsText(file);
 }

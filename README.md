@@ -39,6 +39,13 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
 - **Scroll** to pan, **⌘/Ctrl+scroll** (or pinch) to zoom; **Space-drag** or middle-drag also pans. The toolbar's **100%** button resets the view.
 - **⌘/Ctrl+Z** / **⌘/Ctrl+Shift+Z** undo and redo.
 
+**Saving, exporting & importing**
+
+Your drawing auto-saves to the browser as you work. To keep a copy or share one, use the **Document** section:
+
+- **Export SVG** downloads `drawing.eddy.svg`, a normal SVG that previews the curve anywhere and also carries the full-precision source in its `<metadata>` so it re-opens losslessly.
+- **Import…** reopens an exported Eddy SVG (or a bare JSON envelope). It replaces the current drawing by default; hold **⌥** to merge the imported paths into it instead. Import is a single step, so **⌘/Ctrl+Z** undoes it. A file with no Eddy source (e.g. an SVG whose metadata an optimizer stripped) is reported rather than loaded.
+
 The full interaction model is documented in [docs/SPEC.md](docs/SPEC.md).
 
 ### Point types

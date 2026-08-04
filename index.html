@@ -88,8 +88,10 @@
         <section>
           <h2>Document</h2>
           <div class="btn-col">
+            <button type="button" id="import-btn" title="Open an exported Eddy SVG (or JSON) — replaces the drawing; hold ⌥ to merge">Import…</button>
             <button type="button" id="export-btn" title="Download an SVG that previews the drawing and embeds its source for reopening">Export SVG</button>
           </div>
+          <input type="file" id="import-input" accept=".svg,.json,image/svg+xml,application/json" hidden />
         </section>
 
         <section class="help">
