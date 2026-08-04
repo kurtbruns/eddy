@@ -139,7 +139,9 @@ visible to users (it's the user-facing subset of the spec).
 - **TypeScript, `strict: true`.** Prefer real types over `any`; spiro ships its
   own `.d.ts`, so no shim is needed. Run `npm run typecheck` before finishing.
 - **Biome** owns lint + format (two-space indent, double quotes, semicolons,
-  organized imports). Run `npm run check`; CI fails on any diff.
+  organized imports, and braces on every control-flow body via
+  `useBlockStatements` — even a one-line guard). Run `npm run check`; CI fails on
+  any diff.
 - **Keep the module boundaries.** Put new code in the module that owns its
   concern; cross-module shared mutable flags go on the `ui` singleton (see above).
   Keep top-level side effects (event listeners, observers) in `main.ts`.
@@ -148,24 +150,31 @@ visible to users (it's the user-facing subset of the spec).
 
 ## Comment & doc style
 
-Assume an agent, or you later, reads these files cold. Comments earn their place
-— they explain **why** (rationale, tradeoffs, edge cases), not what the code
-plainly says. Be concise and high-signal; don't tack a comment on something
-self-evident just to have one.
+The aim is a codebase that reads fresh cold — and a human reader and a Claude
+agent want almost exactly the same thing, so write once for both. A comment
+earns its place when it spares the next reader from reconstructing intent; it
+fails when it just restates the code. **Document a function unless it's genuinely
+obvious** from its name and signature (`clamp`, `clearSelection` aren't worth a
+line). Otherwise follow Anthropic's Claude-Code-context guidance: concise,
+high-signal, factual, and about the **why** — rationale, tradeoffs, edge cases —
+never a paraphrase of the *what*. Aim for the middle ground where the comments
+carry the intent and the code still breathes; neither bare nor over-narrated.
+
+Mechanics:
 
 - **Every module** opens with a `/* ---- Title ---- */` rule and a `//` paragraph
   naming its responsibility.
-- **JSDoc (`/** … */`) goes on exported functions and types that genuinely earn
-  a hover** — non-obvious behavior, a core concept, a nuance a caller needs.
-  Skip it on self-evident one-liners (`clearSelection`, `clamp`) and on trivial
-  constants; a plain `//` or nothing is right there. **No `@param`/`@returns`** —
-  `strict` TypeScript already renders the signature.
+- When a function or type warrants a doc (per above), it's **JSDoc (`/** … */`)**,
+  so the summary shows on hover from another file. **No `@param`/`@returns`** —
+  `strict` TypeScript already renders the signature, so tags would only duplicate
+  it. A trivial constant or an obvious one-liner takes a `//` or nothing.
 - **Declaration JSDoc always uses the expanded block form** — `/**`, ` * text`,
   and ` */` each on their own line, even a one-line summary. **Interface property
   docs stay on a single line**, with a blank line separating fields.
-- Use `/**` only directly above a declaration (that's what shows on hover); `//`
-  for in-body and internal (non-exported) rationale.
+- Use `/**` only directly above a declaration (that's what hover shows); `//` for
+  in-body and internal (non-exported) rationale.
 - **Write forward-looking. No ephemeral references** — no issue numbers, PR
-  numbers, or scope/stage labels; they rot and tell a cold reader nothing about
-  *why*. State the rationale inline and self-contained; when pointing outward,
-  point to a durable doc (`docs/SPEC.md §N`), never a tracker.
+  numbers, or scope/stage labels; they rot (issues close, stages get renamed) and
+  tell a cold reader nothing about *why*. State the rationale inline and
+  self-contained; when pointing outward, point to a durable doc (`docs/SPEC.md`),
+  never a tracker.

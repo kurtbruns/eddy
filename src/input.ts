@@ -64,14 +64,19 @@ export function onPointerDown(e: PointerEvent) {
     refreshCursor();
     return;
   }
-  if (e.button !== 0) return;
+  if (e.button !== 0) {
+    return;
+  }
 
   const world = screenToWorld(ui.lastMouse.x, ui.lastMouse.y);
   const hit = hitTest(world);
 
   // The active tool decides what the press means; capture/refresh/render is shared.
-  if (state.tool === "draw") onDrawPointerDown(world, hit);
-  else onSelectPointerDown(e, world, hit);
+  if (state.tool === "draw") {
+    onDrawPointerDown(world, hit);
+  } else {
+    onSelectPointerDown(e, world, hit);
+  }
 
   canvas.setPointerCapture(e.pointerId);
   refreshCursor();
@@ -184,8 +189,9 @@ export function onPointerMove(e: PointerEvent) {
           ui.lastMouse.x - pressScreen.x,
           ui.lastMouse.y - pressScreen.y,
         ) < DRAG_THRESHOLD
-      )
+      ) {
         return;
+      }
       pointerMoved = true;
       state.hoverConnect = null; // it's a drag, not a click-to-connect
       // With nothing being drawn, grabbing an endpoint starts drawing from it
@@ -251,9 +257,11 @@ export function updateHoverConnect() {
       const role = hit && endpointRole(hit);
       // drawFrom previews as the "draw from here" arrow, like a plain resume;
       // the others (close/switch/join) show their own connect markers.
-      if (role && role.kind === "drawFrom")
+      if (role && role.kind === "drawFrom") {
         hoverDraw = { path: hit.path, i: hit.i };
-      else if (role) hover = { path: hit.path, i: hit.i, kind: role.kind };
+      } else if (role) {
+        hover = { path: hit.path, i: hit.i, kind: role.kind };
+      }
     }
     // A free endpoint that isn't a join/close/switch target and isn't the current
     // anchor: a click there starts/resumes drawing, previewed with the arrow.
@@ -265,8 +273,9 @@ export function updateHoverConnect() {
       (hit.i === 0 || hit.i === hit.path.points.length - 1)
     ) {
       const a = drawAnchor();
-      if (!a || a.path !== hit.path || a.i !== hit.i)
+      if (!a || a.path !== hit.path || a.i !== hit.i) {
         hoverDraw = { path: hit.path, i: hit.i };
+      }
     }
   }
   if (
@@ -293,7 +302,9 @@ function updateHoverCut() {
     !hitTest(screenToWorld(ui.lastMouse.x, ui.lastMouse.y))
   ) {
     const c = curveHit(ui.lastMouse);
-    if (c) cut = { path: c.path, seg: c.seg };
+    if (c) {
+      cut = { path: c.path, seg: c.seg };
+    }
   }
   if (!sameCut(cut, state.hoverCut)) {
     state.hoverCut = cut;
@@ -348,7 +359,9 @@ export function onPointerCancel(e: PointerEvent) {
   } catch {
     /* capture may already be lost when the cancel fires */
   }
-  if (wasDragging) commit();
+  if (wasDragging) {
+    commit();
+  }
   refreshCursor();
   render();
 }
@@ -357,10 +370,14 @@ export function onPointerCancel(e: PointerEvent) {
  * Double-click a point (Select tool) to select its whole path.
  */
 export function onDblClick(e: MouseEvent) {
-  if (state.tool !== "select") return;
+  if (state.tool !== "select") {
+    return;
+  }
   const pos = eventPos(e);
   const hit = hitTest(screenToWorld(pos.x, pos.y));
-  if (!hit) return;
+  if (!hit) {
+    return;
+  }
   state.selection = hit.path.points.map((_, i) => ({ path: hit.path, i }));
   render();
 }
@@ -370,7 +387,9 @@ export function onDblClick(e: MouseEvent) {
 // on empty), the plain case clears the selection and the Shift case leaves it be.
 // Selection isn't part of the document, so this never touches history.
 function finishMarquee() {
-  if (!state.marquee) return;
+  if (!state.marquee) {
+    return;
+  }
   const { a, b, additive } = state.marquee;
   const minx = Math.min(a.x, b.x),
     maxx = Math.max(a.x, b.x);
@@ -381,14 +400,18 @@ function finishMarquee() {
   if (moved) {
     for (const path of state.paths) {
       path.points.forEach((p, i) => {
-        if (p.x >= minx && p.x <= maxx && p.y >= miny && p.y <= maxy)
+        if (p.x >= minx && p.x <= maxx && p.y >= miny && p.y <= maxy) {
           inside.push({ path, i });
+        }
       });
     }
   }
   if (additive) {
-    for (const s of inside)
-      if (!isSelected(s.path, s.i)) state.selection.push(s);
+    for (const s of inside) {
+      if (!isSelected(s.path, s.i)) {
+        state.selection.push(s);
+      }
+    }
   } else {
     state.selection = inside;
   }
@@ -446,27 +469,33 @@ export function onKeyDown(e: KeyboardEvent) {
     render();
     return;
   }
-  if (mod) return; // leave other shortcuts (copy/paste/etc.) alone
+  if (mod) {
+    return; // leave other shortcuts (copy/paste/etc.) alone
+  }
 
   if (e.key === "Escape") {
     // Draw: finish the active stroke. Select: clear the selection.
-    if (state.tool === "draw") stopDrawing();
-    else {
+    if (state.tool === "draw") {
+      stopDrawing();
+    } else {
       clearSelection();
       render();
     }
   } else if (e.key === "d" || e.key === "D") {
-    if (document.activeElement?.tagName === "BUTTON")
+    if (document.activeElement?.tagName === "BUTTON") {
       (document.activeElement as HTMLElement).blur();
+    }
     setTool("draw");
   } else if (e.key === "a" || e.key === "A") {
     // Plain A picks the Select tool (⌘/Ctrl+A — select all — is handled above).
-    if (document.activeElement?.tagName === "BUTTON")
+    if (document.activeElement?.tagName === "BUTTON") {
       (document.activeElement as HTMLElement).blur();
+    }
     setTool("select");
   } else if (e.key === " ") {
-    if (document.activeElement?.tagName === "BUTTON")
+    if (document.activeElement?.tagName === "BUTTON") {
       (document.activeElement as HTMLElement).blur();
+    }
     e.preventDefault();
     ui.spaceHeld = true;
     refreshCursor();

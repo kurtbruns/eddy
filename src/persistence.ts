@@ -78,7 +78,9 @@ function loadSaved(): PersistedDoc | null {
   } catch {
     return null;
   }
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
 
   let data: unknown;
   try {
@@ -109,14 +111,18 @@ function loadSaved(): PersistedDoc | null {
 
   // A save from a newer deploy (version ahead of ours) predates the migrations
   // that would understand it — don't guess at its shape.
-  if (version > SCHEMA_VERSION) return backupAndDiscard(raw);
+  if (version > SCHEMA_VERSION) {
+    return backupAndDiscard(raw);
+  }
 
   // Replay migrations up to the current schema. A missing step (should never
   // happen) or one that throws means the data can't be upgraded safely.
   try {
     for (let v = version; v < SCHEMA_VERSION; v++) {
       const migrate = MIGRATIONS[v];
-      if (!migrate) return backupAndDiscard(raw);
+      if (!migrate) {
+        return backupAndDiscard(raw);
+      }
       paths = migrate(paths);
     }
   } catch {

@@ -20,7 +20,9 @@ const snapshot = (): string => JSON.stringify(state.paths);
  */
 export function commit() {
   const snap = snapshot();
-  if (histIndex >= 0 && history[histIndex].snap === snap) return;
+  if (histIndex >= 0 && history[histIndex].snap === snap) {
+    return;
+  }
   history = history.slice(0, histIndex + 1);
   history.push({
     snap,
@@ -68,12 +70,16 @@ function restore(entry: HistoryEntry) {
 }
 
 export function undo() {
-  if (histIndex <= 0) return;
+  if (histIndex <= 0) {
+    return;
+  }
   restore(history[--histIndex]);
   updateHistoryButtons();
 }
 export function redo() {
-  if (histIndex >= history.length - 1) return;
+  if (histIndex >= history.length - 1) {
+    return;
+  }
   restore(history[++histIndex]);
   updateHistoryButtons();
 }

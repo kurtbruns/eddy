@@ -33,7 +33,9 @@ function gitSha() {
   } catch {
     // no git / not a repo — fall through
   }
-  if (process.env.GIT_SHA) return process.env.GIT_SHA.slice(0, 7);
+  if (process.env.GIT_SHA) {
+    return process.env.GIT_SHA.slice(0, 7);
+  }
   return "dev";
 }
 

@@ -32,7 +32,9 @@ export function solvePath(
   points: Point[],
   closed: boolean,
 ): { strands: Strand[]; error: boolean } {
-  if (points.length < 2) return { strands: [], error: false };
+  if (points.length < 2) {
+    return { strands: [], error: false };
+  }
 
   let seg = 0;
   // Knots spiro solves: our narrow PointType is a subset of spiro's wider one,
@@ -79,19 +81,26 @@ export function solvePath(
     console.warn("spiro solve failed:", err);
     return { strands: [], error: true };
   }
-  if (!strands.length || !strands.every(strandOk))
+  if (!strands.length || !strands.every(strandOk)) {
     return { strands: [], error: true };
+  }
   return { strands, error: false };
 }
 
 // Sample a strand into world-space polyline edges for distance testing.
 function strandEdges(s: Strand): [Vec, Vec][] {
-  if (s.order === 1) return [[s.start, s.end]];
+  if (s.order === 1) {
+    return [[s.start, s.end]];
+  }
   const N = 14;
   const pts: Vec[] = [];
-  for (let k = 0; k <= N; k++) pts.push(strandAt(s, k / N));
+  for (let k = 0; k <= N; k++) {
+    pts.push(strandAt(s, k / N));
+  }
   const edges: [Vec, Vec][] = [];
-  for (let k = 0; k < N; k++) edges.push([pts[k], pts[k + 1]]);
+  for (let k = 0; k < N; k++) {
+    edges.push([pts[k], pts[k + 1]]);
+  }
   return edges;
 }
 // Point on a strand at parameter t ∈ [0,1] (de Casteljau for curves, lerp for lines).
@@ -159,7 +168,9 @@ export function hitTest(world: Vec): PointRef | null {
     const path = state.paths[p];
     for (let i = path.points.length - 1; i >= 0; i--) {
       const pt = path.points[i];
-      if (Math.hypot(pt.x - world.x, pt.y - world.y) <= r) return { path, i };
+      if (Math.hypot(pt.x - world.x, pt.y - world.y) <= r) {
+        return { path, i };
+      }
     }
   }
   return null;

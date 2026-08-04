@@ -95,8 +95,11 @@ export function selectSingle(path: Path, i: number) {
 }
 export function toggleSelection(path: Path, i: number) {
   const idx = state.selection.findIndex((s) => s.path === path && s.i === i);
-  if (idx >= 0) state.selection.splice(idx, 1);
-  else state.selection.push({ path, i });
+  if (idx >= 0) {
+    state.selection.splice(idx, 1);
+  } else {
+    state.selection.push({ path, i });
+  }
 }
 export function clearSelection() {
   state.selection = [];
@@ -110,8 +113,9 @@ export function clearSelection() {
  */
 export function drawAnchor(): PointRef | null {
   const a = state.activePath;
-  if (state.tool !== "draw" || !a || a.closed || a.points.length === 0)
+  if (state.tool !== "draw" || !a || a.closed || a.points.length === 0) {
     return null;
+  }
   const i = state.drawEnd === "start" ? 0 : a.points.length - 1;
   return { path: a, i };
 }
@@ -131,16 +135,24 @@ export function endpointRole(hit: PointRef): { kind: EndpointKind } | null {
   // (closes your own path, or joins another), and ⌥ inverts that to "just move my
   // pen to this endpoint". Turning the setting off swaps which of the two ⌥ selects.
   const anchor = drawAnchor();
-  if (!anchor) return null;
+  if (!anchor) {
+    return null;
+  }
   const active = anchor.path; // the active path is the anchor's path (non-null)
   const { path, i } = hit;
-  if (path.closed) return null;
+  if (path.closed) {
+    return null;
+  }
   const isEndpoint = i === 0 || i === path.points.length - 1;
-  if (!isEndpoint) return null;
+  if (!isEndpoint) {
+    return null;
+  }
   const connect = state.connectByDefault !== ui.altHeld; // default action vs. its ⌥ inverse
   if (path === active) {
     const opposite = anchor.i === 0 ? active.points.length - 1 : 0;
-    if (i !== opposite || active.points.length < 3) return null;
+    if (i !== opposite || active.points.length < 3) {
+      return null;
+    }
     return { kind: connect ? "close" : "switch" };
   }
   return { kind: connect ? "connect" : "drawFrom" };
@@ -150,7 +162,9 @@ export function endpointRole(hit: PointRef): { kind: EndpointKind } | null {
 // ends, so every point on one counts as interior.
 function isInteriorPoint(hit: PointRef): boolean {
   const { path, i } = hit;
-  if (path.closed) return true;
+  if (path.closed) {
+    return true;
+  }
   return i !== 0 && i !== path.points.length - 1;
 }
 
@@ -161,6 +175,8 @@ function isInteriorPoint(hit: PointRef): boolean {
  */
 export function altDeletable(hit: PointRef): boolean {
   const a = drawAnchor();
-  if (a && a.path === hit.path && a.i === hit.i) return true; // the active anchor
+  if (a && a.path === hit.path && a.i === hit.i) {
+    return true; // the active anchor
+  }
   return isInteriorPoint(hit);
 }

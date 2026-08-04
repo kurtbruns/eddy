@@ -42,7 +42,9 @@ function parseArgs(argv) {
 // (scoped package) is never the version separator, so search from index 1.
 function splitSpec(spec) {
   const at = spec.indexOf("@", 1);
-  if (at === -1) return [spec, null]; // no version pinned → resolve latest below
+  if (at === -1) {
+    return [spec, null]; // no version pinned → resolve latest below
+  }
   return [spec.slice(0, at), spec.slice(at + 1)];
 }
 
@@ -69,9 +71,15 @@ function npmView(name) {
 // into one concrete version string, so `vite@7` or `vite@^6` works, not just
 // `vite@6.4.3`. The "walk the majors" workflow feeds ranges, so this matters.
 function resolveVersion(name, wanted, meta) {
-  if (!wanted) return meta["dist-tags"]?.latest ?? null;
-  if (meta.time?.[wanted]) return wanted; // already an exact version
-  if (meta["dist-tags"]?.[wanted]) return meta["dist-tags"][wanted]; // e.g. latest, next
+  if (!wanted) {
+    return meta["dist-tags"]?.latest ?? null;
+  }
+  if (meta.time?.[wanted]) {
+    return wanted; // already an exact version
+  }
+  if (meta["dist-tags"]?.[wanted]) {
+    return meta["dist-tags"][wanted]; // e.g. latest, next
+  }
   // A range/other → let npm pick the max satisfying version.
   try {
     const raw = execFileSync(
@@ -81,7 +89,9 @@ function resolveVersion(name, wanted, meta) {
         encoding: "utf8",
       },
     ).trim();
-    if (!raw) return null;
+    if (!raw) {
+      return null;
+    }
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed[parsed.length - 1] : parsed;
   } catch {
@@ -119,7 +129,9 @@ function main() {
 
     const ageDays = Math.floor((now - Date.parse(published)) / 86_400_000);
     const inside = ageDays < cooldown;
-    if (inside) flagged++;
+    if (inside) {
+      flagged++;
+    }
     rows.push({
       name,
       version,
