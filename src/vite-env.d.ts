@@ -6,3 +6,6 @@
 declare const __APP_VERSION__: string;
 declare const __GIT_SHA__: string;
 declare const __BUILD_TIME__: string;
+// Repository web URL (normalized from package.json's `repository`), or "" when
+// unset. Used to deep-link the footer's git SHA to its exact commit.
+declare const __REPO_URL__: string;

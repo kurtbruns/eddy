@@ -41,12 +41,28 @@ function gitSha() {
 
 const buildTime = new Date().toISOString();
 
+// Repository web URL, normalized from package.json's `repository` field (which
+// npm stores as `git+https://….git`) into a browsable https URL. Surfaced so
+// the footer can deep-link the git SHA to its exact commit; "" when unset.
+function repoWebUrl() {
+  const r = pkg.repository;
+  const url = typeof r === "string" ? r : r?.url;
+  if (!url) {
+    return "";
+  }
+  return url
+    .replace(/^git\+/, "")
+    .replace(/^git:\/\//, "https://")
+    .replace(/\.git$/, "");
+}
+
 export default defineConfig({
   plugins: [thirdPartyLicenses({ buildTime })],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __GIT_SHA__: JSON.stringify(gitSha()),
     __BUILD_TIME__: JSON.stringify(buildTime),
+    __REPO_URL__: JSON.stringify(repoWebUrl()),
   },
   server: {
     port: envPort ?? 5173,
