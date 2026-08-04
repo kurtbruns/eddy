@@ -1,18 +1,18 @@
 /* ------------------------- Persistence ---------------------------- */
-// The auto-saved drawing: a versioned localStorage envelope that survives a
-// reload and can migrate an old save forward instead of discarding it. Only the
-// document (state.paths) is stored — view, selection, and tool are transient.
-// All storage access fails safe when storage is unavailable.
+// The auto-saved drawing: a versioned envelope that survives a reload and can
+// migrate an old save forward instead of discarding it. Only the document
+// (state.paths) is stored — view, selection, and tool are transient. All
+// storage access fails safe when storage is unavailable.
+//
+// The envelope shape logic lives in one read/write pair — serializeDocument /
+// decodeDocument — that both this auto-save and JSON file export/import share.
+// So a returning user's localStorage save and their year-old exported file are
+// the same bytes, upgraded through the identical migration ladder.
 
 import { commit } from "./history";
 import { render } from "./render";
 import { clearSelection, state } from "./state";
-import type { Migration, Path, PersistedDoc } from "./types";
-
-// Silently auto-save the current drawing to localStorage so it survives a
-// reload. Only the document (state.paths) is stored — the same JSON the history
-// system snapshots, wrapped in a version envelope so a future schema change can
-// migrate an old save instead of discarding it.
+import type { DecodeResult, Migration, Path, PersistedDoc } from "./types";
 
 const STORAGE_KEY = "eddy:drawing";
 // A save we can't read (corrupt, from a newer deploy, or unmigratable) is
@@ -26,6 +26,16 @@ const BACKUP_KEY = "eddy:drawing:backup";
 // whenever the shape of `paths` changes, and add the matching MIGRATIONS step.
 const SCHEMA_VERSION = 1;
 
+// Human decoration, written first so it's the top line someone sees on opening
+// the raw file — what it is and where it came from. The codec never reads it.
+// Points at the current temporary deploy; update if the app moves domains.
+const GENERATOR = "Eddy — https://eddy.kurtbruns.workers.dev";
+// The one file-only self-identifier. Unlike the localStorage key, an exported
+// file can arrive from anywhere, so the envelope names its own format. The
+// decoder treats it as an optional hint (a legacy { version, paths } still
+// decodes) — its value is giving import a friendly "not an Eddy drawing".
+const FORMAT = "eddy-drawing";
+
 // Ordered migrations: MIGRATIONS[n] takes a v(n) `paths` value and returns the
 // v(n+1) shape. loadSaved() replays them in order, so a future shape change is
 // a one-function addition here rather than a rewrite of the loader.
@@ -38,18 +48,28 @@ const MIGRATIONS: Record<number, Migration> = {
 };
 
 /**
- * Persist a JSON snapshot of the paths inside the version envelope. Guarded
- * because localStorage can be unavailable (private mode) or throw on quota; a
- * failed save must never break editing.
+ * Write the document envelope: the single place a `{ paths }` payload becomes a
+ * serialized envelope. Both the auto-save and JSON file export go through here,
+ * so the two formats can never drift. `generator` leads so it's the top line of
+ * the raw file; `paths` is at full precision — rounding is SVG export's concern.
  */
-export function persist(snap: string) {
-  // `snap` is already valid JSON (the same string the history system
-  // snapshots), so it's spliced in directly rather than re-parsed on every commit.
+export function serializeDocument(paths: Path[]): string {
+  return JSON.stringify({
+    generator: GENERATOR,
+    format: FORMAT,
+    version: SCHEMA_VERSION,
+    paths,
+  });
+}
+
+/**
+ * Auto-save the current paths to localStorage. Guarded because localStorage can
+ * be unavailable (private mode) or throw on quota; a failed save must never
+ * break editing.
+ */
+export function persist(paths: Path[]) {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      `{"version":${SCHEMA_VERSION},"paths":${snap}}`,
-    );
+    localStorage.setItem(STORAGE_KEY, serializeDocument(paths));
   } catch {
     /* storage unavailable or full — carry on without saving */
   }
@@ -67,31 +87,29 @@ function backupAndDiscard(raw: string): null {
   return null;
 }
 
-// The saved paths (migrated up to the current schema), or null if nothing
-// usable is stored. Any parse error, unexpected shape, newer-than-known
-// version, or failed migration is treated as "no save" — the offending payload
-// is stashed rather than restored — so startup never crashes or loses work.
-function loadSaved(): PersistedDoc | null {
-  let raw: string | null;
-  try {
-    raw = localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+/**
+ * Read a document envelope: parse, shape-check, version-gate, and migrate up to
+ * the current schema — returning a discriminated result rather than paths-or-
+ * null, so a caller can explain *why* a payload failed. The single reader both
+ * auto-restore and (a later) file import share; each interprets the reasons
+ * differently. A legacy bare-array or `{ version, paths }` save still decodes.
+ */
+export function decodeDocument(raw: string | null): DecodeResult {
   if (!raw) {
-    return null;
+    return { ok: false, reason: "empty" };
   }
 
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
-    return backupAndDiscard(raw);
+    return { ok: false, reason: "parse-error" };
   }
 
   // Unwrap the envelope. A legacy save is a bare array with no envelope — treat
   // it as version 0. Anything else must carry a numeric version and a paths
   // array; a shape we don't recognise is not something we can safely restore.
+  // `generator`/`format` are ignored here — decoration and an import-only hint.
   let version: number;
   let paths: Path[];
   if (Array.isArray(data)) {
@@ -106,13 +124,13 @@ function loadSaved(): PersistedDoc | null {
     version = (data as { version: number }).version;
     paths = (data as { paths: Path[] }).paths;
   } else {
-    return backupAndDiscard(raw);
+    return { ok: false, reason: "bad-shape" };
   }
 
-  // A save from a newer deploy (version ahead of ours) predates the migrations
-  // that would understand it — don't guess at its shape.
+  // A payload from a newer deploy (version ahead of ours) predates the
+  // migrations that would understand it — don't guess at its shape.
   if (version > SCHEMA_VERSION) {
-    return backupAndDiscard(raw);
+    return { ok: false, reason: "too-new" };
   }
 
   // Replay migrations up to the current schema. A missing step (should never
@@ -121,15 +139,39 @@ function loadSaved(): PersistedDoc | null {
     for (let v = version; v < SCHEMA_VERSION; v++) {
       const migrate = MIGRATIONS[v];
       if (!migrate) {
-        return backupAndDiscard(raw);
+        return { ok: false, reason: "migration-failed" };
       }
       paths = migrate(paths);
     }
   } catch {
-    return backupAndDiscard(raw);
+    return { ok: false, reason: "migration-failed" };
   }
 
-  return Array.isArray(paths) ? paths : null;
+  if (!Array.isArray(paths)) {
+    return { ok: false, reason: "migration-failed" };
+  }
+  return { ok: true, paths };
+}
+
+// The saved paths (migrated up to the current schema), or null if nothing
+// usable is stored. A thin wrapper over decodeDocument that flattens its reason
+// codes for silent auto-restore: an absent save is simply "no save", while any
+// unreadable payload (corrupt, newer, unmigratable) is stashed rather than
+// restored — so startup never crashes or loses a returning user's work.
+function loadSaved(): PersistedDoc | null {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  const result = decodeDocument(raw);
+  if (result.ok) {
+    return result.paths;
+  }
+  // `empty` never has anything worth preserving; `raw` is a non-empty string
+  // for every other reason, so backing it up can't clobber a usable save.
+  return result.reason === "empty" ? null : backupAndDiscard(raw as string);
 }
 
 /**
