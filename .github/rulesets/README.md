@@ -7,7 +7,8 @@ it lives here for version history, review, and as a re-importable source of trut
 ## What it enforces (on the default branch)
 
 - No branch deletion, no force-push, linear history required.
-- Changes land via pull request; squash is the only allowed merge method.
+- Changes land via pull request; squash and rebase are the allowed merge
+  methods (both preserve the required linear history — merge commits are not).
 - All PR review threads must be resolved before merge.
 - The `check` status check (see `../workflows/deploy.yml`) must pass, and the
   branch must be up to date (strict) before merge.
