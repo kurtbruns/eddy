@@ -1,4 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360" role="img">
+  <title>Eddy</title>
   <style>
     .mark { fill: #1b1b21; }
     @media (prefers-color-scheme: dark) { .mark { fill: #e7e7ea; } }
