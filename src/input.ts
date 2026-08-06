@@ -492,9 +492,10 @@ export function onKeyDown(e: KeyboardEvent) {
     return; // leave the remaining browser/OS shortcuts alone
   }
 
-  // Select-only: ⇧V mirrors the selection left↔right (over the vertical axis),
-  // ⇧H top↔bottom (over the horizontal axis). Guarded before the plain-key chain
-  // below, which doesn't test Shift — so these don't fall through to a tool swap.
+  // Select-only flips: ⇧V mirrors the selection left↔right (over the vertical
+  // axis), ⇧H top↔bottom (over the horizontal axis). These sit after the `mod`
+  // early-return above, so ⌘/Ctrl+⇧V stays paste rather than a flip; each needs
+  // Select mode and a real Shift (the `|| "V"` branch also catches Caps Lock).
   if (
     e.shiftKey &&
     state.tool === "select" &&

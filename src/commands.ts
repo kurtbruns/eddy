@@ -307,34 +307,49 @@ export function deleteSelected() {
 }
 
 /**
- * Mirror the selected points across an axis through their shared centroid, in
- * world space. `axis` is the coordinate reflected: `"x"` flips left↔right (⇧V,
- * a reflection about the vertical axis), `"y"` flips top↔bottom (⇧H, about the
- * horizontal axis). A multi-path selection mirrors as one group about the single
- * centroid. Needs ≥2 selected points — a lone point's center is itself, so it's
- * a no-op with nothing to undo. Point types and path order are untouched (each
- * path re-solves from the moved control points); one undoable step.
+ * Mirror the selected points across an axis through the center of their bounding
+ * box, in world space. `axis` is the coordinate reflected: `"x"` flips left↔right
+ * (⇧V, a reflection about the vertical axis), `"y"` flips top↔bottom (⇧H, about
+ * the horizontal axis). A multi-path selection mirrors as one group about the
+ * single shared box. Needs ≥2 selected points — a lone point's box center is
+ * itself, so it's a no-op with nothing to undo. Point types and path order are
+ * untouched (each path re-solves from the moved control points); one undoable
+ * step.
+ *
+ * The pivot is the bounding-box center, not the centroid (mean position), so a
+ * flip lands *in place*: a box is symmetric about its own center, so the mirror
+ * keeps identical bounds and only handedness changes. A centroid sits off-center
+ * whenever points cluster to one side, which would slide the whole footprint —
+ * and it drifts with anchor count, so two visually identical curves drawn with
+ * different numbers of control points would flip to different places. The box
+ * depends only on what the user sees.
  */
 export function flipSelection(axis: "x" | "y") {
   const sel = state.selection;
   if (sel.length < 2) {
     return;
   }
-  let cx = 0;
-  let cy = 0;
+  // Only the flipped coordinate's extent matters — ⇧V reflects x, ⇧H reflects y.
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
   for (const s of sel) {
     const p = s.path.points[s.i];
-    cx += p.x;
-    cy += p.y;
+    const v = axis === "x" ? p.x : p.y;
+    if (v < min) {
+      min = v;
+    }
+    if (v > max) {
+      max = v;
+    }
   }
-  cx /= sel.length;
-  cy /= sel.length;
+  // Reflection of v about the box center (min + max) / 2 is (min + max) − v.
+  const sum = min + max;
   for (const s of sel) {
     const p = s.path.points[s.i];
     if (axis === "x") {
-      p.x = 2 * cx - p.x;
+      p.x = sum - p.x;
     } else {
-      p.y = 2 * cy - p.y;
+      p.y = sum - p.y;
     }
   }
   render();
