@@ -136,6 +136,7 @@
             <li><b>Drag</b> to move; <b>Shift-click</b> or <b>drag a box</b> to select several (Shift adds)</li>
             <li><b>Double-click</b> a point to select its whole path; <b>⌘/Ctrl+A</b> selects all</li>
             <li><b>⌘/Ctrl+C</b> copies the fully-selected path(s); <b>⌘/Ctrl+V</b> pastes them as offset copies</li>
+            <li><b>⇧V</b> / <b>⇧H</b> flip the selection left↔right / top↔bottom (mirrored about its center)</li>
             <li><b>⌫</b> deletes the selection; <b>Esc</b> clears it</li>
             <li>To retype the point you just drew, switch to Select (A) and click it</li>
             <li class="help-head"><b>Anywhere</b></li>
@@ -175,6 +176,22 @@
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5" />
               <path d="M20 16H5M8.5 12.5 5 16l3.5 3.5" />
+            </svg>
+          </button>
+          <button type="button" id="flip-v-btn" title="Flip left ↔ right (⇧V)" aria-label="Flip selection left to right (Shift+V)" hidden disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3.5v17" stroke-dasharray="2.5 2.5" />
+              <path d="M10 8v8l-6-4z" />
+              <path d="M14 8v8l6-4z" />
+            </svg>
+          </button>
+          <button type="button" id="flip-h-btn" title="Flip top ↔ bottom (⇧H)" aria-label="Flip selection top to bottom (Shift+H)" hidden disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 12h17" stroke-dasharray="2.5 2.5" />
+              <path d="M8 10h8l-4-6z" />
+              <path d="M8 14h8l-4 6z" />
             </svg>
           </button>
           <button type="button" id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">

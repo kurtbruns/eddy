@@ -11,6 +11,8 @@ import {
   drawEndBtn,
   editDivider,
   emptyHintEl,
+  flipHBtn,
+  flipVBtn,
   getVar,
   noticeDismissEl,
   noticeEl,
@@ -167,12 +169,17 @@ export function render() {
   updatePathControls();
   updateToolButtons();
   emptyHintEl.hidden = allPoints().length > 0;
-  // Delete is a Select-tool action on the selection: show it only in Select,
-  // enabled when something is selected.
-  deleteBtn.hidden = state.tool !== "select";
+  // Selection actions live in Select only. Delete needs any selection; flip needs
+  // ≥2 points (a lone point can't mirror). Shown together, enabled independently.
+  const inSelect = state.tool === "select";
+  deleteBtn.hidden = !inSelect;
   deleteBtn.disabled = state.selection.length === 0;
-  // The divider only earns its place when a button follows it (⇆ in Draw, or
-  // Delete in Select).
+  flipVBtn.hidden = !inSelect;
+  flipHBtn.hidden = !inSelect;
+  flipVBtn.disabled = state.selection.length < 2;
+  flipHBtn.disabled = state.selection.length < 2;
+  // The divider only earns its place when a button follows it (⇆ in Draw, or the
+  // selection actions in Select — all gated on the same tool as Delete).
   editDivider.hidden = deleteBtn.hidden && drawEndBtn.hidden;
 }
 

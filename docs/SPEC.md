@@ -68,6 +68,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 - **⌘/Ctrl+A → select all** points across every path (and switch to Select if needed).
 - **⌘/Ctrl+C → copy** the **fully-selected** path(s) — those whose every point is in the selection (reach a whole path with double-click or ⌘A). A partial selection (some but not all of a path's points) or an empty selection copies nothing, so a fragment is never duplicated. Copy reads the document and is **not** an undoable step.
 - **⌘/Ctrl+V → paste** the copied path(s) as independent clones — identical geometry, point types, and open/closed state — offset slightly from their source so the duplicate is visible (repeat pastes cascade rather than stacking). The clones become the selection (switching to Select) so they can be dragged at once, and paste is a **single undoable step** (undo removes exactly the pasted path(s)). Paste is available from either tool; it always lands in Select.
+- **⇧V → flip** the selection **left↔right** (reflect over the vertical axis); **⇧H → flip** it **top↔bottom** (over the horizontal axis). The axis passes through the **centroid** of the selected points (their mean world position); a multi-path selection mirrors as one group about that shared center. Needs **≥2** selected points (a lone point's center is itself) and is a no-op in Draw — neither creates a history entry. Point types are preserved; each flip is one undoable step. Also available as two buttons in the edit toolbar (shown in Select).
 - **⌫ / Delete → remove** every selected point; a path emptied of points is removed.
 - **Esc** clears the selection.
 
@@ -86,6 +87,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 - **Close** — connect an open path's ends into a loop (Draw).
 - **Retype** — change selected points' types (Select) or the brush (Draw / empty Select).
 - **Move** — reposition the selection (Select).
+- **Flip** — mirror the selection about its centroid, left↔right (⇧V) or top↔bottom (⇧H) (Select).
 - **Delete** — remove points; empty paths disappear. In Select, ⌫/Delete removes the whole selection; in Draw, ⌥-click removes a single point (an interior point or the draw anchor).
 
 ## 8. View & navigation (tool-independent)
@@ -118,6 +120,7 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 | ⌘/Ctrl + A          | Select all points (switches to Select)             |
 | ⌘/Ctrl + C          | Copy the fully-selected path(s) (Select)           |
 | ⌘/Ctrl + V          | Paste the copied path(s) as clones (lands in Select) |
+| ⇧V / ⇧H             | Flip the selection left↔right / top↔bottom (Select) |
 | ⌫ / Delete          | Delete the selection (Select)                      |
 | ⌥ + click a point   | Draw: delete an interior point or the draw anchor  |
 | Esc                 | Draw: finish the stroke · Select: clear selection   |

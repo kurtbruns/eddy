@@ -8,6 +8,7 @@ import {
   cutAt,
   deleteSelected,
   drawClickAction,
+  flipSelection,
   pasteClipboard,
   setTool,
   setType,
@@ -489,6 +490,28 @@ export function onKeyDown(e: KeyboardEvent) {
   }
   if (mod) {
     return; // leave the remaining browser/OS shortcuts alone
+  }
+
+  // Select-only: ⇧V mirrors the selection left↔right (over the vertical axis),
+  // ⇧H top↔bottom (over the horizontal axis). Guarded before the plain-key chain
+  // below, which doesn't test Shift — so these don't fall through to a tool swap.
+  if (
+    e.shiftKey &&
+    state.tool === "select" &&
+    (e.key === "v" || e.key === "V")
+  ) {
+    e.preventDefault();
+    flipSelection("x");
+    return;
+  }
+  if (
+    e.shiftKey &&
+    state.tool === "select" &&
+    (e.key === "h" || e.key === "H")
+  ) {
+    e.preventDefault();
+    flipSelection("y");
+    return;
   }
 
   if (e.key === "Escape") {

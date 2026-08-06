@@ -306,6 +306,41 @@ export function deleteSelected() {
   commit();
 }
 
+/**
+ * Mirror the selected points across an axis through their shared centroid, in
+ * world space. `axis` is the coordinate reflected: `"x"` flips left↔right (⇧V,
+ * a reflection about the vertical axis), `"y"` flips top↔bottom (⇧H, about the
+ * horizontal axis). A multi-path selection mirrors as one group about the single
+ * centroid. Needs ≥2 selected points — a lone point's center is itself, so it's
+ * a no-op with nothing to undo. Point types and path order are untouched (each
+ * path re-solves from the moved control points); one undoable step.
+ */
+export function flipSelection(axis: "x" | "y") {
+  const sel = state.selection;
+  if (sel.length < 2) {
+    return;
+  }
+  let cx = 0;
+  let cy = 0;
+  for (const s of sel) {
+    const p = s.path.points[s.i];
+    cx += p.x;
+    cy += p.y;
+  }
+  cx /= sel.length;
+  cy /= sel.length;
+  for (const s of sel) {
+    const p = s.path.points[s.i];
+    if (axis === "x") {
+      p.x = 2 * cx - p.x;
+    } else {
+      p.y = 2 * cy - p.y;
+    }
+  }
+  render();
+  commit();
+}
+
 /* ---------------------------- Clipboard --------------------------- */
 // Copy and paste whole paths. A path counts as copied when the selection holds
 // *every* one of its points (double-click a path, or ⌘A, then ⌘C) — a partial
