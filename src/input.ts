@@ -4,9 +4,11 @@
 // addEventListener registrations so all side effects live in one place.
 
 import {
+  copySelection,
   cutAt,
   deleteSelected,
   drawClickAction,
+  pasteClipboard,
   setTool,
   setType,
   stopDrawing,
@@ -470,8 +472,23 @@ export function onKeyDown(e: KeyboardEvent) {
     render();
     return;
   }
+  if (mod && (e.key === "c" || e.key === "C")) {
+    // Defer to the browser while text is selected (e.g. in the license modal), so
+    // ⌘C still copies that text; otherwise copy the fully-selected path(s).
+    if (window.getSelection()?.toString()) {
+      return;
+    }
+    e.preventDefault();
+    copySelection();
+    return;
+  }
+  if (mod && (e.key === "v" || e.key === "V")) {
+    e.preventDefault();
+    pasteClipboard();
+    return;
+  }
   if (mod) {
-    return; // leave other shortcuts (copy/paste/etc.) alone
+    return; // leave the remaining browser/OS shortcuts alone
   }
 
   if (e.key === "Escape") {

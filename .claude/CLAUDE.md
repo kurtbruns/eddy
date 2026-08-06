@@ -87,7 +87,7 @@ Three continuity classes, keys **1 / 2 / 3**, stored as `state.paths[].points[].
 
 **`docs/SPEC.md`** is the behavioral contract: every gesture, mode transition, edge case, and the full keyboard reference. It describes *behavior*, not implementation, and is the source of truth for how the editor should act.
 
-**Any change to interaction behavior must update SPEC.md in the same change** — adding a gesture, changing a mode transition, altering a keyboard shortcut, etc. Code and spec drifting apart is a bug. Update `README.md` too when the change is visible to users (it's the user-facing subset of the spec).
+**Any change to interaction behavior must update SPEC.md in the same change** — adding a gesture, changing a mode transition, altering a keyboard shortcut, etc. Code and spec drifting apart is a bug. When the change is visible to users, update the two user-facing subsets of the spec in the same change too: `README.md` and the in-app **"How to use" panel** (the `<details class="help-details">` list in `index.html`). A new gesture or shortcut that reaches the user but not that panel is the same drift bug — the panel is the help a user actually reads while editing.
 
 ## Conventions
 

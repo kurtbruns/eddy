@@ -33,6 +33,7 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
 - **Click** a point to select it; **Shift-click** or **drag a box** to select several (Shift adds to the selection).
 - **Double-click** a point to select its whole path; **⌘/Ctrl+A** selects all.
 - **Drag** to move the selection; **1 / 2 / 3** retype it; **⌫ / Delete** removes it.
+- **⌘/Ctrl+C** copies the fully-selected path(s) — those whose every point is selected (reach a whole path with double-click or **⌘/Ctrl+A**) — and **⌘/Ctrl+V** pastes them as independent copies, offset a little so they're easy to grab and drag.
 
 **Anywhere**
 

@@ -12,9 +12,11 @@ import {
   altDeletable,
   clearSelection,
   endpointRole,
+  makePoint,
   POINT_TYPES,
   state,
   ui,
+  view,
 } from "./state";
 import type {
   Bounds,
@@ -300,6 +302,113 @@ export function deleteSelected() {
     }
   }
   clearSelection();
+  render();
+  commit();
+}
+
+/* ---------------------------- Clipboard --------------------------- */
+// Copy and paste whole paths. A path counts as copied when the selection holds
+// *every* one of its points (double-click a path, or ⌘A, then ⌘C) — a partial
+// point selection copies nothing, so a fragment is never duplicated. The buffer
+// carries the lossless *point model* ({ x, y, type } + closed), not the baked
+// curve an SVG `d` would, so paste re-solves to an identical spline. It lives in
+// memory, session-scoped: no system-clipboard permission and no cross-tab paste
+// (a deliberate first step — the system clipboard is a later option).
+
+// One copied path: geometry and knot type only, carrying no point ids — paste
+// mints fresh ids so a clone is fully independent of the source it came from.
+type ClipPath = {
+  closed: boolean;
+  points: { x: number; y: number; type: PointType }[];
+};
+
+let clipboard: ClipPath[] = [];
+// Pastes since the last copy, so repeat pastes of one clipboard cascade instead
+// of stacking exactly on top of each other.
+let pasteSerial = 0;
+// Screen-space nudge each paste applies (divided by scale into world units), so
+// a duplicate reads as clearly offset at any zoom rather than hiding under its
+// source.
+const PASTE_STEP = 16;
+
+/**
+ * Copy every *fully selected* path — one whose points are all in the selection —
+ * into the in-memory clipboard, as a deep, id-free clone. A partial or empty
+ * selection copies nothing (and leaves any prior clipboard intact). Reads the
+ * document without mutating it, so it is not an undoable step.
+ */
+export function copySelection() {
+  const selected = new Map<Path, Set<number>>();
+  for (const s of state.selection) {
+    let idxs = selected.get(s.path);
+    if (!idxs) {
+      idxs = new Set();
+      selected.set(s.path, idxs);
+    }
+    idxs.add(s.i);
+  }
+  // Walk state.paths (not the map) so the copied paths keep document order.
+  const copied: ClipPath[] = [];
+  for (const path of state.paths) {
+    const idxs = selected.get(path);
+    if (!idxs || !path.points.every((_, i) => idxs.has(i))) {
+      continue;
+    }
+    copied.push({
+      closed: path.closed,
+      points: path.points.map((p) => ({ x: p.x, y: p.y, type: p.type })),
+    });
+  }
+  if (copied.length === 0) {
+    // Points are selected but no path is fully covered. Say so, rather than
+    // silently no-op'ing — otherwise a later ⌘V surprises with the *previous*
+    // clipboard, which reads as the partial copy having quietly worked.
+    if (state.selection.length > 0) {
+      flashNotice(
+        "To copy, select a whole path — double-click a point, or ⌘/Ctrl+A.",
+        "info",
+      );
+    }
+    return;
+  }
+  clipboard = copied;
+  pasteSerial = 0;
+  const noun = copied.length === 1 ? "path" : "paths";
+  flashNotice(`Copied ${copied.length} ${noun}.`, "info");
+}
+
+/**
+ * Paste the clipboard as independent new paths — fresh ids, offset from their
+ * source so the duplicate is visible (cascading on repeat pastes) — then select
+ * them (switching to Select) so they can be dragged at once. One undoable commit
+ * that undo removes exactly. A no-op when nothing has been copied.
+ */
+export function pasteClipboard() {
+  if (clipboard.length === 0) {
+    return;
+  }
+  pasteSerial += 1;
+  const d = (PASTE_STEP / view.scale) * pasteSerial;
+  const pasted: Path[] = clipboard.map((clip) => ({
+    closed: clip.closed,
+    points: clip.points.map((p) => makePoint(p.x + d, p.y + d, p.type)),
+  }));
+  state.paths.push(...pasted);
+  // Land the paste in a clean Select on the new paths, ready to move — mirrors
+  // setTool("select") but keeps the selection we're about to set below.
+  state.tool = "select";
+  state.activePath = null;
+  state.drawEnd = "end";
+  state.dragging = null;
+  state.marquee = null;
+  ui.isMarquee = false;
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  state.hoverCut = null;
+  state.selection = pasted.flatMap((p) =>
+    p.points.map((_, i) => ({ path: p, i })),
+  );
+  refreshCursor();
   render();
   commit();
 }
