@@ -16,6 +16,7 @@ import "./style.css";
 import {
   deleteSelected,
   exportSvg,
+  flipSelection,
   importFile,
   setDrawEnd,
   setTool,
@@ -139,6 +140,9 @@ byId("tool-seg").addEventListener("click", (e) => {
   }
 });
 byId("delete-btn").addEventListener("click", deleteSelected);
+// ⇧V / ⇧H equivalents: mirror the selection left↔right / top↔bottom.
+byId("flip-v-btn").addEventListener("click", () => flipSelection("x"));
+byId("flip-h-btn").addEventListener("click", () => flipSelection("y"));
 byId("export-btn").addEventListener("click", exportSvg);
 
 // Open and Import both open the same hidden file picker; which button was

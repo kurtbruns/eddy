@@ -135,6 +135,8 @@
             <li><b>Click</b> a point to select it, then <b>1 / 2 / 3</b> to retype it</li>
             <li><b>Drag</b> to move; <b>Shift-click</b> or <b>drag a box</b> to select several (Shift adds)</li>
             <li><b>Double-click</b> a point to select its whole path; <b>⌘/Ctrl+A</b> selects all</li>
+            <li><b>⌘/Ctrl+C</b> copies the fully-selected path(s); <b>⌘/Ctrl+V</b> pastes them as offset copies</li>
+            <li><b>⇧V</b> / <b>⇧H</b> flip the selection left↔right / top↔bottom (mirrored about its center)</li>
             <li><b>⌫</b> deletes the selection; <b>Esc</b> clears it</li>
             <li>To retype the point you just drew, switch to Select (A) and click it</li>
             <li class="help-head"><b>Anywhere</b></li>
@@ -174,6 +176,26 @@
               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5" />
               <path d="M20 16H5M8.5 12.5 5 16l3.5 3.5" />
+            </svg>
+          </button>
+          <button type="button" id="flip-v-btn" title="Flip left ↔ right (⇧V)" aria-label="Flip selection left to right (Shift+V)" hidden disabled>
+            <svg viewBox="0 0 32 32" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M20.0001 16.866C19.3335 16.4811 19.3335 15.5189 20.0001 15.134L29.9905 9.36602C30.6572 8.98112 31.4905 9.46224 31.4905 10.232V21.7679C31.4905 22.5377 30.6572 23.0189 29.9905 22.634L20.0001 16.866Z" fill="currentColor" />
+              <path d="M12.0001 16.866C12.6668 16.4811 12.6668 15.5189 12.0001 15.134L2.00977 9.36602C1.3431 8.98112 0.509766 9.46224 0.509766 10.232L0.509766 21.7679C0.509766 22.5377 1.3431 23.0189 2.00977 22.634L12.0001 16.866Z" fill="currentColor" />
+              <path d="M17.5 30.25V27.25C17.5 26.4216 16.8284 25.75 16 25.75C15.1715 25.75 14.5 26.4216 14.5 27.25V30.25C14.5 31.0784 15.1715 31.75 16 31.75C16.8284 31.75 17.5 31.0784 17.5 30.25Z" fill="currentColor" />
+              <path d="M17.5 21.75V18.75C17.5 17.9216 16.8284 17.25 16 17.25C15.1715 17.25 14.5 17.9216 14.5 18.75V21.75C14.5 22.5784 15.1715 23.25 16 23.25C16.8284 23.25 17.5 22.5784 17.5 21.75Z" fill="currentColor" />
+              <path d="M17.5 13.25V10.25C17.5 9.42157 16.8284 8.75 16 8.75C15.1715 8.75 14.5 9.42157 14.5 10.25V13.25C14.5 14.0784 15.1715 14.75 16 14.75C16.8284 14.75 17.5 14.0784 17.5 13.25Z" fill="currentColor" />
+              <path d="M16 6.25C16.8284 6.25 17.5 5.57843 17.5 4.75V1.75C17.5 0.921573 16.8284 0.25 16 0.25C15.1715 0.25 14.5 0.921573 14.5 1.75V4.75C14.5 5.57843 15.1715 6.25 16 6.25Z" fill="currentColor" />
+            </svg>
+          </button>
+          <button type="button" id="flip-h-btn" title="Flip top ↔ bottom (⇧H)" aria-label="Flip selection top to bottom (Shift+H)" hidden disabled>
+            <svg viewBox="0 0 32 32" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M15.1345 20.0001C15.5194 19.3335 16.4816 19.3335 16.8665 20.0001L22.6345 29.9905C23.0194 30.6572 22.5382 31.4905 21.7684 31.4905H10.2325C9.46274 31.4905 8.98161 30.6572 9.36651 29.9905L15.1345 20.0001Z" fill="currentColor" />
+              <path d="M15.1345 12.0001C15.5194 12.6668 16.4816 12.6668 16.8665 12.0001L22.6345 2.00977C23.0194 1.3431 22.5382 0.509767 21.7684 0.509767L10.2325 0.509766C9.46274 0.509766 8.98161 1.3431 9.36651 2.00977L15.1345 12.0001Z" fill="currentColor" />
+              <path d="M1.75049 17.5H4.75049C5.57892 17.5 6.25049 16.8284 6.25049 16C6.25049 15.1716 5.57892 14.5 4.75049 14.5H1.75049C0.922061 14.5 0.250488 15.1716 0.250488 16C0.250488 16.8284 0.922061 17.5 1.75049 17.5Z" fill="currentColor" />
+              <path d="M10.2505 17.5H13.2505C14.0789 17.5 14.7505 16.8284 14.7505 16C14.7505 15.1716 14.0789 14.5 13.2505 14.5H10.2505C9.42206 14.5 8.75049 15.1716 8.75049 16C8.75049 16.8284 9.42206 17.5 10.2505 17.5Z" fill="currentColor" />
+              <path d="M18.7505 17.5H21.7505C22.5789 17.5 23.2505 16.8284 23.2505 16C23.2505 15.1716 22.5789 14.5 21.7505 14.5L18.7505 14.5C17.9221 14.5 17.2505 15.1716 17.2505 16C17.2505 16.8284 17.9221 17.5 18.7505 17.5Z" fill="currentColor" />
+              <path d="M25.7505 16C25.7505 16.8284 26.4221 17.5 27.2505 17.5H30.2505C31.0789 17.5 31.7505 16.8284 31.7505 16C31.7505 15.1716 31.0789 14.5 30.2505 14.5H27.2505C26.4221 14.5 25.7505 15.1716 25.7505 16Z" fill="currentColor" />
             </svg>
           </button>
           <button type="button" id="delete-btn" title="Delete selection (⌫)" disabled aria-label="Delete selection">

@@ -34,6 +34,8 @@ export const noticeDismissEl = byId<HTMLButtonElement>("notice-dismiss");
 export const undoBtn = byId<HTMLButtonElement>("undo-btn");
 export const redoBtn = byId<HTMLButtonElement>("redo-btn");
 export const deleteBtn = byId<HTMLButtonElement>("delete-btn");
+export const flipVBtn = byId<HTMLButtonElement>("flip-v-btn");
+export const flipHBtn = byId<HTMLButtonElement>("flip-h-btn");
 export const connectDefaultToggle = byId<HTMLInputElement>(
   "connect-default-toggle",
 );
