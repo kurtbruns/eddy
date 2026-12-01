@@ -42,7 +42,16 @@ export function setTool(tool: string) {
   if (tool !== "draw" && tool !== "select") {
     return;
   }
+  // Choosing a tool leaves edit-background mode — its gestures no longer apply.
+  // Do this even when the tool is unchanged, so pressing the active tool's key
+  // is still a way out; re-render then to drop the edit frame.
+  const wasEditingBg = ui.editingBackground;
+  ui.editingBackground = false;
   if (tool === state.tool) {
+    if (wasEditingBg) {
+      refreshCursor();
+      render();
+    }
     return;
   }
   if (tool === "select") {
@@ -469,7 +478,7 @@ export function pasteClipboard() {
 // its <metadata> at full precision. A picture to look at, a save file to reopen
 // — the same file. The embedded envelope is byte-for-byte the localStorage
 // auto-save (via serializeDocument), so a future import reuses decodeDocument on
-// the extracted text. See docs/SPEC.md §12.
+// the extracted text. See docs/SPEC.md §13.
 
 // Trigger a client-side file download of `data` under `name`. A revoked object
 // URL on an off-DOM anchor — no server round-trip, nothing left mounted.

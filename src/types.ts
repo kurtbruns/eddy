@@ -44,6 +44,31 @@ export interface View {
 }
 
 /**
+ * A tracing image drawn behind the drawing. Workspace state, not document: it
+ * persists under its own storage key and never enters the paths envelope, undo/
+ * redo, or SVG export.
+ */
+export interface Background {
+  /** The decoded image, ready to draw. Rebuilt from `src` on load, so it is never itself serialized. */
+  img: HTMLImageElement;
+
+  /** The image's own bytes as a data URL — the persisted form the bitmap is rebuilt from. */
+  src: string;
+
+  /** World x of the image's top-left corner. */
+  x: number;
+
+  /** World y of the image's top-left corner. */
+  y: number;
+
+  /** World units per source pixel: the image spans naturalWidth·scale × naturalHeight·scale. Uniform, so aspect ratio is fixed. */
+  scale: number;
+
+  /** Draw opacity in [0,1]; lower dims the reference so the traced spline reads on top. */
+  opacity: number;
+}
+
+/**
  * The active editing tool: Draw creates/extends paths, Select edits points.
  */
 export type Tool = "draw" | "select";
@@ -314,6 +339,9 @@ export interface AppState {
 
   /** A transient banner message (import result), shown briefly above all else. */
   flash: Flash | null;
+
+  /** The tracing image drawn behind everything, or null. Workspace state — saved under its own key, never part of the document, undo, or export. */
+  background: Background | null;
 }
 
 /**
@@ -340,4 +368,7 @@ export interface UiState {
 
   /** Last known pointer position, in screen (CSS) pixels. */
   lastMouse: Vec;
+
+  /** "Edit background" mode: canvas gestures move/scale the tracing image instead of drawing or selecting. */
+  editingBackground: boolean;
 }

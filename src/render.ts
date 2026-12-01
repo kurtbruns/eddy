@@ -4,6 +4,15 @@
 // the tool-specific cursor, and the status/notice/toolbar updates.
 
 import {
+  BG_HANDLE_PX,
+  bgContainsWorld,
+  bgCorners,
+  bgHitHandle,
+} from "./background";
+import {
+  bgAddBtn,
+  bgControls,
+  bgEditBtn,
   byId,
   canvas,
   ctx,
@@ -109,6 +118,7 @@ export function render() {
   );
 
   drawGrid();
+  drawBackground();
 
   const solved = state.paths.map((path) => ({
     path,
@@ -158,6 +168,11 @@ export function render() {
   if (state.marquee) {
     drawMarquee();
   }
+  // The background's move/scale frame sits on top of everything, so its handles
+  // stay grabbable even where a spline crosses the image.
+  if (ui.editingBackground && state.background) {
+    drawBackgroundFrame();
+  }
 
   // A failed solve is the only hard alert; the top-center banner otherwise
   // shows a dismissible onboarding tip (both resolved in updateNotice).
@@ -168,6 +183,7 @@ export function render() {
   updateViewLabel();
   updatePathControls();
   updateToolButtons();
+  updateBackgroundControls();
   emptyHintEl.hidden = allPoints().length > 0;
   // Selection actions live in Select only. Delete needs any selection; flip needs
   // ≥2 points (a lone point can't mirror). Shown together, enabled independently.
@@ -232,10 +248,19 @@ function drawDrawFromPreview() {
   drawEndArrow(strands, i === 0 ? "start" : "end", "--accent");
 }
 
-// Grid drawn in world space, covering the visible region, so it pans and
-// zooms with the drawing. Scale is clamped, keeping line density reasonable.
+// Grid drawn in world space, covering the visible region, so it pans and zooms
+// with the drawing. The world step is chosen from the 1-2-5 sequence (…, 0.5, 1,
+// 2, 5, 10, 20, 50, 100, …) — the smallest whose on-screen cell is at least
+// MIN_CELL px. So lines always land on round, ordered magnitudes and nest as you
+// zoom (each coarser step is a multiple of the finer one), instead of arbitrary
+// spacings; and the density stays bounded, avoiding a gray mush when zoomed far
+// out. At 100% zoom the step is 50 units.
 function drawGrid() {
-  const step = 32;
+  const MIN_CELL = 40; // smallest comfortable on-screen cell, in px
+  const ideal = MIN_CELL / view.scale; // world units spanning MIN_CELL px
+  const pow = 10 ** Math.floor(Math.log10(ideal));
+  const mantissa = ideal / pow; // in [1, 10)
+  const step = (mantissa <= 2 ? 2 : mantissa <= 5 ? 5 : 10) * pow;
   const tl = screenToWorld(0, 0);
   const br = screenToWorld(canvas.clientWidth, canvas.clientHeight);
   const x0 = Math.floor(tl.x / step) * step;
@@ -252,6 +277,53 @@ function drawGrid() {
     ctx.lineTo(br.x, y);
   }
   ctx.stroke();
+}
+
+// The tracing image, drawn in world space (so it pans/zooms with the drawing)
+// above the grid and beneath every curve. globalAlpha dims it for tracing;
+// save/restore keeps that from leaking into the rest of the frame.
+function drawBackground() {
+  const bg = state.background;
+  if (!bg) {
+    return;
+  }
+  ctx.save();
+  ctx.globalAlpha = bg.opacity;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    bg.img,
+    bg.x,
+    bg.y,
+    bg.img.naturalWidth * bg.scale,
+    bg.img.naturalHeight * bg.scale,
+  );
+  ctx.restore();
+}
+
+// The edit-mode overlay: an accent frame around the image with a filled square
+// at each corner. Handles are sized in screen px (divided by scale) so they stay
+// constant on screen; a click near one scales the image about the far corner.
+function drawBackgroundFrame() {
+  const bg = state.background;
+  if (!bg) {
+    return;
+  }
+  const s = 1 / view.scale;
+  const corners = bgCorners(bg);
+  ctx.strokeStyle = getVar("--accent");
+  ctx.fillStyle = getVar("--accent");
+  ctx.lineWidth = 1.5 * s;
+  ctx.strokeRect(
+    bg.x,
+    bg.y,
+    bg.img.naturalWidth * bg.scale,
+    bg.img.naturalHeight * bg.scale,
+  );
+  const r = BG_HANDLE_PX * s;
+  for (const key of ["nw", "ne", "sw", "se"] as const) {
+    const c = corners[key];
+    ctx.fillRect(c.x - r, c.y - r, r * 2, r * 2);
+  }
 }
 
 function drawPolygon(path: Path) {
@@ -524,6 +596,18 @@ function cursorFor(screen: Vec): string {
   if (state.dragging) {
     return "grabbing";
   }
+  // Editing the background: a resize cursor over a corner handle, a move cursor
+  // over the image, the default arrow elsewhere. Takes over from the tool cursors.
+  if (ui.editingBackground && state.background) {
+    const bg = state.background;
+    const handle = bgHitHandle(bg, screen);
+    if (handle) {
+      return handle === "nw" || handle === "se" ? "nwse-resize" : "nesw-resize";
+    }
+    return bgContainsWorld(bg, screenToWorld(screen.x, screen.y))
+      ? "move"
+      : "default";
+  }
   // Select: the oversized arrow, grabbing a point on hover. No pen/insert/cut.
   if (state.tool === "select") {
     return hitTest(screenToWorld(screen.x, screen.y)) ? "grab" : "select";
@@ -633,6 +717,17 @@ function updatePathControls() {
   }
 }
 
+// Reflect the background state into the sidebar: the Add/Replace label, whether
+// the edit/opacity/remove group is shown, and the Edit toggle's active state.
+// The opacity slider's *value* is set on import/load/remove (main.ts), not here,
+// so a live drag of it isn't yanked back mid-gesture by a re-render.
+function updateBackgroundControls() {
+  const has = !!state.background;
+  bgAddBtn.textContent = has ? "Replace image" : "Add image";
+  bgControls.hidden = !has;
+  bgEditBtn.classList.toggle("active", ui.editingBackground);
+}
+
 // The pending flash's auto-clear timer, so a fresh flash resets the countdown
 // and an early dismiss can cancel it. 0 = none scheduled.
 let flashTimer = 0;
@@ -672,14 +767,16 @@ export function dismissFlash() {
  */
 export function updateNotice() {
   // One banner, clear precedence: a flash (the direct answer to what the user
-  // just did) outranks a sync conflict (another tab saved newer work), which
-  // outranks a solve alert (hard, not dismissible), which outranks an onboarding
-  // tip (dismissible). Most of the time it's none of them.
+  // just did) outranks the background-edit hint (a live mode), which outranks a
+  // sync conflict (another tab saved newer work), which outranks a solve alert
+  // (hard, not dismissible), which outranks an onboarding tip (dismissible).
+  // Most of the time it's none of them.
   const flash = state.flash;
-  const sync = !flash && state.syncBehind;
-  const warn = !flash && !sync && state.solveError;
-  const tip = flash || sync || warn ? null : activeTip();
-  noticeEl.hidden = !(flash || sync || warn || tip);
+  const editing = !flash && ui.editingBackground && !!state.background;
+  const sync = !flash && !editing && state.syncBehind;
+  const warn = !flash && !editing && !sync && state.solveError;
+  const tip = flash || editing || sync || warn ? null : activeTip();
+  noticeEl.hidden = !(flash || editing || sync || warn || tip);
   // Exactly one tone class at a time: an error flash uses the solid alert fill,
   // an info flash and a sync conflict share the calm accent tint.
   noticeEl.classList.toggle("error", !!flash && flash.tone === "error");
@@ -697,6 +794,13 @@ export function updateNotice() {
     noticeTextEl.textContent = flash.text;
     noticeDismissEl.dataset.action = "flash";
     noticeDismissEl.setAttribute("aria-label", "Dismiss");
+    delete noticeDismissEl.dataset.tipId;
+    return;
+  }
+  if (editing) {
+    noticeTextEl.textContent =
+      "Drag the image to move it, a corner to resize. Esc when done.";
+    delete noticeDismissEl.dataset.action;
     delete noticeDismissEl.dataset.tipId;
     return;
   }

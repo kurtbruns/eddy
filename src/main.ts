@@ -14,6 +14,12 @@
 
 import "./style.css";
 import {
+  importBackgroundFile,
+  loadBackground,
+  removeBackground,
+  saveBackground,
+} from "./background";
+import {
   deleteSelected,
   exportSvg,
   flipSelection,
@@ -23,6 +29,11 @@ import {
   setType,
 } from "./commands";
 import {
+  bgAddBtn,
+  bgEditBtn,
+  bgInput,
+  bgOpacity,
+  bgRemoveBtn,
   byId,
   canvas,
   connectDefaultToggle,
@@ -53,6 +64,7 @@ import {
 } from "./persistence";
 import {
   dismissFlash,
+  flashNotice,
   observeCanvasSize,
   refreshCursor,
   render,
@@ -164,6 +176,69 @@ importInput.addEventListener("change", () => {
   if (file) {
     importFile(file, importMerge);
   }
+});
+
+/* -------------------------- Background image ---------------------- */
+// A tracing reference behind the drawing. Add/Replace opens a picker; the chosen
+// image drops in centered and lands straight in edit-background mode so it can be
+// positioned. Opacity dims it; Edit position re-enters the move/scale mode;
+// Remove clears it. Its position/size/opacity persist under their own key.
+
+// Clearing hover affordances before showing the edit frame keeps a stale draw
+// preview from lingering on top of the image.
+const clearHovers = () => {
+  state.hoverConnect = null;
+  state.hoverDraw = null;
+  state.hoverCut = null;
+};
+
+// Reset .value first so re-picking the same file still fires `change`.
+bgAddBtn.addEventListener("click", () => {
+  bgInput.value = "";
+  bgInput.click();
+});
+bgInput.addEventListener("change", async () => {
+  const file = bgInput.files?.[0];
+  if (!file) {
+    return;
+  }
+  try {
+    const bg = await importBackgroundFile(file);
+    bgOpacity.value = String(Math.round(bg.opacity * 100));
+    ui.editingBackground = true; // drop straight into positioning
+    clearHovers();
+    refreshCursor();
+    render();
+    flashNotice("Background added — drag to position it.", "info");
+  } catch {
+    flashNotice("Couldn't load that image.", "error");
+  }
+});
+bgEditBtn.addEventListener("click", () => {
+  if (!state.background) {
+    return;
+  }
+  ui.editingBackground = !ui.editingBackground;
+  if (ui.editingBackground) {
+    clearHovers();
+  }
+  refreshCursor();
+  render();
+});
+// Live opacity while dragging the slider; persist once it settles (`change`), so
+// the image's data URL isn't rewritten to storage on every intermediate value.
+bgOpacity.addEventListener("input", () => {
+  if (!state.background) {
+    return;
+  }
+  state.background.opacity = +bgOpacity.value / 100;
+  render();
+});
+bgOpacity.addEventListener("change", saveBackground);
+bgRemoveBtn.addEventListener("click", () => {
+  removeBackground();
+  refreshCursor();
+  render();
 });
 
 undoBtn.addEventListener("click", undo);
@@ -392,4 +467,18 @@ if (
 /* ------------------------------ Boot ------------------------------ */
 // Initial sizing + first-load restore fire once the canvas has a real layout
 // size (in Vite dev that's after this module runs, since CSS is injected by JS).
-observeCanvasSize(restoreSaved);
+// The saved tracing image (if any) decodes asynchronously and repaints when it
+// arrives — independent of the document restore, since it lives under its own key.
+observeCanvasSize(() => {
+  restoreSaved();
+  loadBackground()
+    .then((bg) => {
+      if (bg) {
+        bgOpacity.value = String(Math.round(bg.opacity * 100));
+        render();
+      }
+    })
+    .catch(() => {
+      /* no usable saved background — carry on without one */
+    });
+});

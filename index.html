@@ -108,6 +108,23 @@
         </section>
 
         <section>
+          <h2>Background</h2>
+          <p class="hint">Trace over a reference image.</p>
+          <button type="button" id="bg-add-btn" class="bg-add" title="Choose an image to place behind the drawing">Add image</button>
+          <div id="bg-controls" hidden>
+            <div class="field">
+              <label class="field-label" for="bg-opacity">Opacity</label>
+              <input type="range" id="bg-opacity" min="0" max="100" value="60" />
+            </div>
+            <div class="btn-row">
+              <button type="button" id="bg-edit-btn" title="Move and resize the image on the canvas">Edit position</button>
+              <button type="button" id="bg-remove-btn" title="Remove the background image">Remove</button>
+            </div>
+          </div>
+          <input type="file" id="bg-input" accept="image/png,image/jpeg,image/webp" hidden />
+        </section>
+
+        <section>
           <h2>Document</h2>
           <div class="btn-col">
             <div class="btn-row">
@@ -141,6 +158,9 @@
             <li>To retype the point you just drew, switch to Select (A) and click it</li>
             <li class="help-head"><b>Anywhere</b></li>
             <li><b>Scroll</b> to pan · <b>⌘/Ctrl+scroll</b> to zoom · <b>Space-drag</b> or middle-drag to pan</li>
+            <li class="help-head"><b>Background</b></li>
+            <li><b>Add image</b> drops an image behind the drawing to trace over; the <b>Opacity</b> slider dims it</li>
+            <li><b>Edit position</b> to move it (drag) or resize it (drag a corner); <b>Esc</b> when done</li>
             <li class="help-head"><b>Document</b></li>
             <li><b>Open</b> loads a file as your drawing · <b>Import</b> adds its paths to what's here · <b>Export SVG</b> saves a reopenable file</li>
             </ul>
