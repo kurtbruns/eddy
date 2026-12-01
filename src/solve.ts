@@ -21,21 +21,54 @@ const strandOk = (s: Strand): boolean =>
   (!("c1" in s) || isFinitePt(s.c1)) &&
   (!("c2" in s) || isFinitePt(s.c2));
 
+type SolveResult = { strands: Strand[]; error: boolean };
+
+// Memoized solves. solvePath is called many times per frame (render, plus a
+// preview or two) and again on every pointer-move (the cursor's curveHit), and
+// each call re-runs spiro's iterative solver — the app's dominant cost as a
+// drawing grows. The result changes only when a path's geometry does, so cache
+// it, keyed by the points array (identity) and validated by a cheap content
+// signature: an in-place edit (a moved point) invalidates the entry while every
+// untouched path hits. Keyed weakly, so a removed path's entry is collected with
+// its array. Callers never mutate returned strands, so sharing a cached result
+// is safe.
+const solveCache = new WeakMap<Point[], { sig: string; result: SolveResult }>();
+
+// A path's content signature: closure flag plus each point's position and type.
+// Cheaper than a solve by far, and exact — two paths share it only when their
+// geometry is identical, so a hit can never return the wrong curve.
+function solveSignature(points: Point[], closed: boolean): string {
+  let sig = closed ? "1" : "0";
+  for (const p of points) {
+    sig += `|${p.x},${p.y},${p.type}`;
+  }
+  return sig;
+}
+
 /**
  * Solve one path into bezier strands. `error` is true when spiro can't converge
  * (e.g. coincident points produce NaN control points). Each strand is tagged
  * with `seg` — the index of the control point its segment starts from — so a
  * curve hit maps back to an insertion index, even though spiro adaptively
- * subdivides one segment into several strands.
+ * subdivides one segment into several strands. Results are memoized per path
+ * (see solveCache), so repeated calls on an unchanged path are near-free.
  */
-export function solvePath(
-  points: Point[],
-  closed: boolean,
-): { strands: Strand[]; error: boolean } {
+export function solvePath(points: Point[], closed: boolean): SolveResult {
   if (points.length < 2) {
     return { strands: [], error: false };
   }
+  const sig = solveSignature(points, closed);
+  const cached = solveCache.get(points);
+  if (cached && cached.sig === sig) {
+    return cached.result;
+  }
+  const result = computeSolve(points, closed);
+  solveCache.set(points, { sig, result });
+  return result;
+}
 
+// The uncached solve — spiro interop proper. solvePath wraps it with the cache.
+function computeSolve(points: Point[], closed: boolean): SolveResult {
   let seg = 0;
   // Knots spiro solves: our narrow PointType is a subset of spiro's wider one,
   // and the per-knot `af` callback fires as output reaches each knot so we can

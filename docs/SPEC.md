@@ -95,23 +95,34 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 - **Pan:** scroll, Space-drag, or middle-mouse-drag.
 - **Zoom:** ⌘/Ctrl+scroll about the cursor, or the +/−/100% controls. Scale is clamped.
 - **Reset view** (click the zoom percentage): 100% and center the content (or the origin if empty).
-- A world-space **grid** pans and zooms with the drawing.
+- A world-space **grid** pans and zooms with the drawing; its spacing steps through a 1-2-5 sequence (…, 1, 2, 5, 10, 20, 50, …) so lines fall on round, consistently-ordered magnitudes that nest as you zoom, staying legible across the full zoom range rather than packing solid or thinning to nothing.
 
 ## 9. Persistence & history
 
 - The **document only** (`paths`) is auto-saved to local storage on every committed edit and restored on load. View, selection, active path, brush, and tool are **not** persisted.
 - **Multiple tabs.** Local storage is shared per origin, so multiple tabs open to Eddy share one saved drawing, and the last tab to autosave wins that key. A tab **never** swaps its own document to another tab's automatically — that silent change is deliberately avoided. When another tab saves a drawing different from what this tab shows, this tab surfaces a dismissible **"updated in another tab"** banner with a **Reload** action: reload to take the other tab's version, or keep editing and this tab's next save wins the shared key. The × keeps this tab's version (the banner reappears only if another tab saves again). No merging of two independently-edited drawings.
 - **Undo/redo** (⌘Z / ⌘⇧Z / ⌘Y, and toolbar buttons) snapshot the document. One history entry per discrete gesture (a point add, a move, a retype, a cut, a delete, etc.). Brush changes and pure selection changes do not create history entries. Each entry also records the draw anchor (which path and end you were extending) so undo/redo return you to drawing the same spline — even across a structural change like a join that reorders paths.
+- The **tracing background** (§10) is workspace state, not document: it saves under its own separate storage key, so it is never part of the `paths` envelope, undo/redo, or a cross-tab sync conflict.
 
-## 10. Visual feedback
+## 10. Background image (tracing)
 
-- **Cursors** are tool-specific: Draw shows a pen (draw), a grab over a point, an insert "+" over a curve, scissors with ⌥ over a curve, a trash icon with ⌥ over a deletable point (an interior point or the draw anchor); Select shows an arrow, a grab over a point. Pan shows a grabbing hand.
-- **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove.
+A single **background image** can be placed behind the drawing to trace over. It is **workspace state, not part of the document**: it never enters the `paths` envelope, undo/redo, or SVG export, and it saves under its own storage key (so a large image can't bloat or corrupt the drawing's autosave).
+
+- **Add image** (the Background section) opens a picker for a raster image (**PNG, JPEG, or WebP**). The chosen image drops in **centered in the current view**, scaled to fill most of the pane, and the app enters **edit-background mode** so it can be positioned right away. Adding another image **replaces** the first (at most one background exists).
+- The image **draws behind everything** — above the grid, beneath every curve and control point — at an adjustable **opacity** (a slider dims it so the traced spline reads on top). Its position and size are in **world space**, so it pans and zooms with the drawing.
+- **Edit-background mode** (the **Edit position** toggle, or automatically just after adding) takes over canvas gestures from the active tool: **drag the image to move it**, **drag a corner handle to scale it** (uniform — the aspect ratio is fixed — about the opposite corner). An accent frame with corner handles marks the image while editing. **Esc**, toggling it off, or **switching tool** leaves the mode; a click outside the image does not. Moving, scaling, and changing opacity are **not undoable** (workspace state, like pan/zoom).
+- **Remove image** clears it, and its saved copy.
+- Position, size, and opacity **persist across reloads** under the background's own key; the image itself is kept as its data URL and re-decoded on load, so a returning drawing reopens with its tracing image in place. A too-large image may exceed the storage quota and simply not persist — the drawing is unaffected.
+
+## 11. Visual feedback
+
+- **Cursors** are tool-specific: Draw shows a pen (draw), a grab over a point, an insert "+" over a curve, scissors with ⌥ over a curve, a trash icon with ⌥ over a deletable point (an interior point or the draw anchor); Select shows an arrow, a grab over a point. Editing the background shows a move cursor over the image and a resize cursor over a corner handle. Pan shows a grabbing hand.
+- **Continuation arrow** at the active draw end (Draw). **Connect/close/switch markers** preview a pending join/close/switch. **Cut preview** highlights the segment a ⌥-click would remove. **Editing the background** draws an accent frame with corner handles around the image.
 - **Marquee** draws a dashed rubber-band rectangle. **Selected points** are enlarged/outlined.
 - Optional **control polygon** overlay (toggle); it is force-shown for any path that fails to solve.
-- A corner **notice** surfaces state, in precedence order: an "updated in another tab" banner (with a Reload action), an unsolvable-path warning, or a "press Esc to finish" hint while drawing. An empty document shows a "click to add your first point" prompt.
+- A corner **notice** surfaces state, in precedence order: a transient action result (import/copy), a **background-positioning hint** while editing the tracing image, an "updated in another tab" banner (with a Reload action), an unsolvable-path warning, or a "press Esc to finish" onboarding tip while drawing. An empty document shows a "click to add your first point" prompt.
 
-## 11. Keyboard reference
+## 12. Keyboard reference
 
 | Key(s)              | Action                                             |
 |---------------------|----------------------------------------------------|
@@ -123,13 +134,13 @@ The app is **explicitly moded**. Exactly one tool is active; it decides what eve
 | ⇧V / ⇧H             | Flip the selection left↔right / top↔bottom (Select) |
 | ⌫ / Delete          | Delete the selection (Select)                      |
 | ⌥ + click a point   | Draw: delete an interior point or the draw anchor  |
-| Esc                 | Draw: finish the stroke · Select: clear selection   |
+| Esc                 | Edit background: leave positioning · Draw: finish the stroke · Select: clear selection |
 | ⌘/Ctrl + Z          | Undo                                               |
 | ⌘/Ctrl + ⇧Z / Y     | Redo                                               |
 | Space (hold) + drag | Pan                                                |
 | ⌥ (hold)            | Draw: cut over a curve; delete over an interior point or the draw anchor; flip close⇄switch (opposite end) and join⇄draw-from (another spline's end) |
 
-## 12. Export & import
+## 13. Export & import
 
 **Export** downloads a single **SVG** (`drawing.eddy.svg`) that serves two purposes at once, and is a no-op on an empty document:
 
@@ -144,7 +155,7 @@ The embedded source is the same envelope produced by the codec that writes the l
 - **Open** replaces the current document with the file's paths; **Import** **merges** them (appends the file's paths to the current ones). Both land in **Select** with a clean selection, and each is a single undoable commit — one **⌘/Ctrl+Z** backs the whole thing out. (On an empty document the two are equivalent.)
 - **On failure** a transient banner names the reason: a stray SVG with no embedded source ("no Eddy drawing data"), a non-Eddy file ("this isn't an Eddy drawing"), a file from a newer build ("made in a newer version"), or an unreadable/unmigratable payload. Nothing in the document changes.
 
-## 13. Edge cases
+## 14. Edge cases
 
 - A path that cannot be solved (e.g. coincident points) renders its control polygon and raises a warning notice instead of crashing.
 - A closed loop needs at least 3 points; cutting the "wrap" edge just opens it in place.

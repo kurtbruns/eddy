@@ -4,6 +4,14 @@
 // addEventListener registrations so all side effects live in one place.
 
 import {
+  type BgHandle,
+  bgContainsWorld,
+  bgCorners,
+  bgHitHandle,
+  oppositeCorner,
+  saveBackground,
+} from "./background";
+import {
   copySelection,
   cutAt,
   deleteSelected,
@@ -42,6 +50,23 @@ let pressScreen: Vec | null = null; // screen position where the current press b
 let pointerMoved = false; // has the pointer moved past the drag threshold since press?
 let drawPress: DrawPress | null = null; // a point pressed in Pen; its click action is deferred
 
+// The in-progress background move/scale (edit-background mode). A move drags the
+// image by a world delta; a scale drags one corner about the opposite (`anchor`)
+// corner, kept fixed. `dirX`/`dirY` are the sign of the natural-dimension
+// direction from the anchor to the grabbed corner, so scaling and repositioning
+// fall out of one projection. Not undoable — the background is workspace state.
+type BgDrag =
+  | { mode: "move"; startWorld: Vec; startX: number; startY: number }
+  | {
+      mode: "scale";
+      anchor: Vec;
+      dirX: 1 | -1;
+      dirY: 1 | -1;
+      natW: number;
+      natH: number;
+    };
+let bgDrag: BgDrag | null = null;
+
 // Pointer position in screen (CSS) pixels relative to the canvas.
 function eventPos(e: MouseEvent): Vec {
   const r = canvas.getBoundingClientRect();
@@ -73,6 +98,17 @@ export function onPointerDown(e: PointerEvent) {
   }
 
   const world = screenToWorld(ui.lastMouse.x, ui.lastMouse.y);
+
+  // Edit-background mode claims the gesture before either tool: drag the image
+  // to move it, a corner handle to scale it.
+  if (ui.editingBackground && state.background) {
+    onBackgroundPointerDown(world, ui.lastMouse);
+    canvas.setPointerCapture(e.pointerId);
+    refreshCursor();
+    render();
+    return;
+  }
+
   const hit = hitTest(world);
 
   // The active tool decides what the press means; capture/refresh/render is shared.
@@ -85,6 +121,32 @@ export function onPointerDown(e: PointerEvent) {
   canvas.setPointerCapture(e.pointerId);
   refreshCursor();
   render();
+}
+
+// EDIT BACKGROUND: arm a move (press inside the image) or a scale (press on a
+// corner handle). A press outside the image is a no-op — the toggle or Esc, not
+// an empty click, leaves edit mode.
+function onBackgroundPointerDown(world: Vec, screen: Vec) {
+  const bg = state.background;
+  if (!bg) {
+    return;
+  }
+  const handle = bgHitHandle(bg, screen);
+  if (handle) {
+    const anchorKey: BgHandle = oppositeCorner(handle);
+    bgDrag = {
+      mode: "scale",
+      anchor: bgCorners(bg)[anchorKey],
+      dirX: handle === "ne" || handle === "se" ? 1 : -1,
+      dirY: handle === "sw" || handle === "se" ? 1 : -1,
+      natW: bg.img.naturalWidth,
+      natH: bg.img.naturalHeight,
+    };
+    return;
+  }
+  if (bgContainsWorld(bg, world)) {
+    bgDrag = { mode: "move", startWorld: world, startX: bg.x, startY: bg.y };
+  }
 }
 
 // DRAW: create and extend paths. The highlight + arrow track the draw anchor
@@ -182,6 +244,10 @@ export function onPointerMove(e: PointerEvent) {
     render();
     return;
   }
+  if (bgDrag) {
+    moveBackground(screenToWorld(ui.lastMouse.x, ui.lastMouse.y));
+    return;
+  }
   if (state.dragging) {
     const dragging = state.dragging;
     // Ignore sub-threshold jitter so a click stays a click (this is how a Draw
@@ -235,9 +301,48 @@ export function onPointerMove(e: PointerEvent) {
     return;
   }
 
+  // In edit-background mode neither tool's hover affordances apply; just keep the
+  // move/resize cursor current.
+  if (ui.editingBackground) {
+    refreshCursor();
+    return;
+  }
   updateHoverConnect();
   updateHoverCut();
   refreshCursor();
+}
+
+// Apply the in-progress background move/scale to the current pointer world
+// position. A scale projects the pointer's offset from the fixed anchor corner
+// onto the image's natural diagonal — that projection *is* the new world scale —
+// then repositions so the anchor corner stays put and the aspect ratio holds. A
+// floor keeps the image at least a grabbable size on screen.
+function moveBackground(world: Vec) {
+  const bg = state.background;
+  if (!bg || !bgDrag) {
+    bgDrag = null;
+    return;
+  }
+  if (bgDrag.mode === "move") {
+    bg.x = bgDrag.startX + (world.x - bgDrag.startWorld.x);
+    bg.y = bgDrag.startY + (world.y - bgDrag.startWorld.y);
+    render();
+    return;
+  }
+  const { anchor, dirX, dirY, natW, natH } = bgDrag;
+  const dx = dirX * natW;
+  const dy = dirY * natH;
+  const proj =
+    ((world.x - anchor.x) * dx + (world.y - anchor.y) * dy) /
+    (dx * dx + dy * dy);
+  const minScale = 16 / view.scale / Math.hypot(natW, natH);
+  const scale = Math.max(proj, minScale);
+  const w = natW * scale;
+  const h = natH * scale;
+  bg.scale = scale;
+  bg.x = dirX > 0 ? anchor.x : anchor.x - w;
+  bg.y = dirY > 0 ? anchor.y : anchor.y - h;
+  render();
 }
 
 const sameHover = (a: HoverConnect | null, b: HoverConnect | null): boolean =>
@@ -322,6 +427,13 @@ function updateHoverCut() {
  */
 export function onPointerUp(e: PointerEvent) {
   ui.lastMouse = eventPos(e);
+  if (bgDrag) {
+    bgDrag = null;
+    saveBackground(); // persist the new position/size once, at the drag's end
+    canvas.releasePointerCapture(e.pointerId);
+    refreshCursor();
+    return;
+  }
   if (ui.isPanning) {
     ui.isPanning = false;
   } else if (ui.isMarquee) {
@@ -352,6 +464,10 @@ export function onPointerUp(e: PointerEvent) {
  */
 export function onPointerCancel(e: PointerEvent) {
   const wasDragging = !!state.dragging;
+  if (bgDrag) {
+    bgDrag = null;
+    saveBackground(); // keep whatever move/scale had been applied
+  }
   ui.isPanning = false;
   ui.isMarquee = false;
   state.marquee = null;
@@ -516,8 +632,13 @@ export function onKeyDown(e: KeyboardEvent) {
   }
 
   if (e.key === "Escape") {
-    // Draw: finish the active stroke. Select: clear the selection.
-    if (state.tool === "draw") {
+    // Editing the background takes Escape first (leave that mode); otherwise
+    // Draw finishes the active stroke and Select clears the selection.
+    if (ui.editingBackground) {
+      ui.editingBackground = false;
+      refreshCursor();
+      render();
+    } else if (state.tool === "draw") {
       stopDrawing();
     } else {
       clearSelection();

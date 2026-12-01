@@ -16,8 +16,10 @@ import type {
 } from "./types";
 
 export const view: View = { x: 0, y: 0, scale: 1 };
-export const MIN_SCALE = 0.2;
-export const MAX_SCALE = 5;
+// Zoom bounds: 2% out for a whole-drawing overview, 6400% in for fine detail.
+// The grid spacing adapts (see drawGrid) so it stays legible across the range.
+export const MIN_SCALE = 0.02;
+export const MAX_SCALE = 64;
 
 // Field docs live on the AppState interface; these are just the initial values.
 export const state: AppState = {
@@ -38,6 +40,7 @@ export const state: AppState = {
   solveError: false,
   syncBehind: false,
   flash: null,
+  background: null,
 };
 
 // Transient input flags that cross module boundaries (not part of the document
@@ -50,6 +53,7 @@ export const ui: UiState = {
   isMarquee: false,
   hoverType: null,
   lastMouse: { x: 0, y: 0 },
+  editingBackground: false,
 };
 
 export const DRAG_THRESHOLD = 3; // screen px of movement that turns a click into a drag

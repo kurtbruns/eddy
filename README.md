@@ -41,6 +41,15 @@ Two tools, switched with the bottom-center toolbar or the keyboard:
 - **Scroll** to pan, **⌘/Ctrl+scroll** (or pinch) to zoom; **Space-drag** or middle-drag also pans. The toolbar's **100%** button resets the view.
 - **⌘/Ctrl+Z** / **⌘/Ctrl+Shift+Z** undo and redo.
 
+**Background (tracing)**
+
+Drop a reference image behind the drawing and trace over it, from the **Background** section:
+
+- **Add image** places an image (**PNG, JPEG, or WebP**) behind everything (above the grid, beneath your splines), centered in the view. Adding another replaces it.
+- **Opacity** dims the reference so your spline reads clearly on top.
+- **Edit position** (on automatically right after adding) lets you **drag the image to move it** and **drag a corner to resize it**; **Esc** or toggling it off returns to drawing. **Remove** clears it.
+- The image is a tracing aid, not part of the drawing: it isn't in undo/redo or the exported SVG, but its position, size, and opacity are remembered across reloads (saved separately from the drawing).
+
 **Saving, exporting & importing**
 
 Your drawing auto-saves to the browser as you work. To keep a copy or share one, use the **Document** section:

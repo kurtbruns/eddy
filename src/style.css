@@ -321,6 +321,30 @@ button:disabled:hover {
   margin-bottom: 6px;
 }
 
+/* Background (tracing image) controls. The Add button spans the column; the
+   edit/opacity/remove group appears only once an image is loaded. */
+.bg-add {
+  width: 100%;
+}
+#bg-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+#bg-controls[hidden] {
+  display: none;
+}
+/* The group sets its own spacing, so drop .field's standalone top margin. */
+#bg-controls .field {
+  margin-top: 0;
+}
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .help ul {
   margin: 8px 0 0;
   padding-left: 16px;
